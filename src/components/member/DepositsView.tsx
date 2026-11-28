@@ -199,12 +199,16 @@ export function DepositsView({ user, deposits, onRefresh }: DepositsViewProps) {
                   const val = e.target.value;
                   setPurpose(val);
                   if (val === 'plan_starter') setAmountPkr('300');
-                  if (val === 'plan_premium') setAmountPkr('2000');
+                  if (val === 'plan_silver') setAmountPkr('700');
+                  if (val === 'plan_gold') setAmountPkr('1400');
+                  if (val === 'plan_premium') setAmountPkr('2200');
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-[#0B1F3A] focus:outline-none"
               >
-                <option value="plan_starter">Starter Plan Subscription (Rs. 300)</option>
-                <option value="plan_premium">Premium Plan Subscription (Rs. 2,000)</option>
+                <option value="plan_starter">Starter Plan (Rs. 300 — 1 Task/Day @ Rs. 50)</option>
+                <option value="plan_silver">Silver Plan (Rs. 700 — 3 Tasks/Day @ Rs. 75)</option>
+                <option value="plan_gold">Gold Plan (Rs. 1,400 — 5 Tasks/Day @ Rs. 100)</option>
+                <option value="plan_premium">Premium Plan (Rs. 2,200 — 7 Tasks/Day @ Rs. 150)</option>
                 <option value="wallet_topup">Subscription Balance Top-Up</option>
               </select>
             </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, Gift, MessageCircle, Users } from 'lucide-react';
-import { REFERRAL_BONUS_PKR } from '../../lib/api';
+import { buildReferralLink, REFERRAL_BONUS_PKR } from '../../lib/api';
 import { formatDateTime, formatPKR } from '../../lib/format';
 import type { ReferralRecord, User } from '../../types';
 
@@ -8,14 +8,14 @@ interface ReferralsViewProps {
   user: User;
   referrals: ReferralRecord[];
   totalReferralBonus: number;
+  referralBaseUrl?: string;
 }
 
-export function ReferralsView({ user, referrals, totalReferralBonus }: ReferralsViewProps) {
+export function ReferralsView({ user, referrals, totalReferralBonus, referralBaseUrl }: ReferralsViewProps) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const referralLink = `${origin}/?ref=${user.unique_id}`;
+  const referralLink = buildReferralLink(user.unique_id, referralBaseUrl);
   const whatsappText = encodeURIComponent(
     `Join Ali Earns Pakistan using my referral link (${user.unique_id}) and activate a membership plan to start completing daily tasks:\n${referralLink}`
   );

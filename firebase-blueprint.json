@@ -10,7 +10,7 @@
         "name": { "type": "string", "minLength": 2, "maxLength": 80 },
         "role": { "type": "string", "enum": ["member", "admin"] },
         "status": { "type": "string", "enum": ["active", "suspended"] },
-        "plan_id": { "type": "string", "enum": ["starter", "premium"] },
+        "plan_id": { "type": "string", "enum": ["starter", "silver", "gold", "premium"] },
         "plan_status": { "type": "string", "enum": ["none", "active", "cancelled"] },
         "plan_subscribed_at": { "type": "string", "format": "date-time" },
         "wallet_deposit_balance": { "type": "number" },
@@ -56,13 +56,15 @@
     },
     "MembershipPlan": {
       "title": "MembershipPlan",
-      "description": "Transparent monthly service subscription tier in PKR.",
+      "description": "Transparent monthly service subscription tier in PKR with daily task allowance and fixed per-task reward.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "enum": ["starter", "premium"] },
+        "id": { "type": "string", "enum": ["starter", "silver", "gold", "premium"] },
         "name": { "type": "string", "minLength": 2, "maxLength": 80 },
         "tagline": { "type": "string", "minLength": 5, "maxLength": 200 },
         "price_pkr": { "type": "number" },
+        "daily_task_limit": { "type": "number" },
+        "task_reward_pkr": { "type": "number" },
         "billing_cycle": { "type": "string", "minLength": 3, "maxLength": 60 },
         "benefits": { "type": "array" },
         "cancellation_terms": { "type": "string", "minLength": 10, "maxLength": 1000 },
@@ -74,6 +76,8 @@
         "name",
         "tagline",
         "price_pkr",
+        "daily_task_limit",
+        "task_reward_pkr",
         "billing_cycle",
         "benefits",
         "cancellation_terms",
@@ -101,7 +105,7 @@
         "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
         "instructions": { "type": "array" },
         "reward_pkr": { "type": "number" },
-        "required_plan": { "type": "string", "enum": ["starter", "premium"] },
+        "required_plan": { "type": "string", "enum": ["starter", "silver", "gold", "premium"] },
         "deadline": { "type": "string", "minLength": 8, "maxLength": 20 },
         "status": { "type": "string", "enum": ["open", "closed"] },
         "created_at": { "type": "string", "format": "date-time" }
@@ -321,7 +325,7 @@
         "referrer_code": { "type": "string", "minLength": 8, "maxLength": 16, "pattern": "^AE-[0-9]{5,8}$" },
         "bonus_pkr": { "type": "number" },
         "status": { "type": "string", "enum": ["registered", "rewarded"] },
-        "plan_id": { "type": "string", "enum": ["starter", "premium"] },
+        "plan_id": { "type": "string", "enum": ["starter", "silver", "gold", "premium"] },
         "created_at": { "type": "string", "format": "date-time" },
         "rewarded_at": { "type": "string", "format": "date-time" }
       },
@@ -335,6 +339,17 @@
         "status",
         "created_at"
       ]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Public platform configuration such as custom website base URL for referral links, editable only by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["public"] },
+        "referral_base_url": { "type": "string", "maxLength": 200, "pattern": "^$|^https?://[a-zA-Z0-9._:/\\-]+$" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "referral_base_url", "updated_at"]
     }
   },
   "firestore": {
@@ -352,7 +367,7 @@
     },
     "/plans/{planId}": {
       "schema": { "$ref": "#/entities/MembershipPlan" },
-      "description": "Starter (Rs. 300) and Premium (Rs. 2,000) subscription definitions."
+      "description": "Starter (Rs. 300), Silver (Rs. 700), Gold (Rs. 1,400), and Premium (Rs. 2,200) subscription definitions."
     },
     "/tasks/{taskId}": {
       "schema": { "$ref": "#/entities/MarketplaceTask" },
@@ -389,6 +404,10 @@
     "/referrals/{referredUid}": {
       "schema": { "$ref": "#/entities/ReferralRecord" },
       "description": "One-time Rs. 200 referral bonus tracking per referred member."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Public platform settings such as custom referral website link managed by Admin."
     }
   }
 }

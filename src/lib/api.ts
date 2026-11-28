@@ -45,42 +45,102 @@ export const BOOTSTRAP_ADMIN_EMAIL = 'alirazacheemaop14@gmail.com';
 export const REFERRAL_BONUS_PKR = 200;
 export const REFERRAL_STORAGE_KEY = 'ali_earns_ref';
 
-const DEFAULT_PLANS: MembershipPlan[] = [
+export const DEFAULT_PLANS: MembershipPlan[] = [
   {
     id: 'starter',
     name: 'Starter Plan',
-    tagline: 'For entry-level digital task contributors',
+    tagline: '1 Daily Task · Rs. 50 Per Task (Rs. 50/day)',
     price_pkr: 300,
+    daily_task_limit: 1,
+    task_reward_pkr: 50,
     billing_cycle: 'Monthly Subscription',
     benefits: [
-      'Basic Ali Earns member dashboard access',
-      'Eligible beginner tasks (Data Entry, Typing Jobs, Document Formatting)',
-      'Complete task submission & status history',
-      'Transparent PKR earnings ledger',
+      'Dedicated Rs. 300 Starter Task Box unlocked daily',
+      '1 simple daily task every day worth Rs. 50 PKR',
+      'Instant daily reset at 12:00 AM Pakistan Time',
+      'Withdraw earned PKR via EasyPaisa & JazzCash (Min Rs. 200)',
     ],
     cancellation_terms:
-      'Transparent monthly service subscription—not an investment or profit scheme. Cancel anytime from your profile before the next billing cycle. No guaranteed income; rewards are paid strictly for verified completed tasks.',
+      'Transparent monthly service subscription—not an investment or profit scheme. Cancel anytime from your profile before the next billing cycle. Rewards credit upon verified daily task completion.',
+    is_active: 1,
+    updated_at: new Date().toISOString(),
+  },
+  {
+    id: 'silver',
+    name: 'Silver Plan',
+    tagline: '3 Daily Tasks · Rs. 75 Per Task (Rs. 225/day)',
+    price_pkr: 700,
+    daily_task_limit: 3,
+    task_reward_pkr: 75,
+    billing_cycle: 'Monthly Subscription',
+    benefits: [
+      'Dedicated Rs. 700 Silver Task Box unlocked daily',
+      '3 simple daily tasks every day · Rs. 75 PKR per task',
+      'Earn up to Rs. 225 PKR daily from verified tasks',
+      'Fast EasyPaisa & JazzCash withdrawals + Rs. 200 referral bonus',
+    ],
+    cancellation_terms:
+      'Transparent monthly service subscription—not an investment or profit scheme. Cancel anytime from your profile before the next billing cycle. Rewards credit upon verified daily task completion.',
+    is_active: 1,
+    updated_at: new Date().toISOString(),
+  },
+  {
+    id: 'gold',
+    name: 'Gold Plan',
+    tagline: '5 Daily Tasks · Rs. 100 Per Task (Rs. 500/day)',
+    price_pkr: 1400,
+    daily_task_limit: 5,
+    task_reward_pkr: 100,
+    billing_cycle: 'Monthly Subscription',
+    benefits: [
+      'Dedicated Rs. 1,400 Gold Task Box unlocked daily',
+      '5 daily tasks every day · Rs. 100 PKR per task',
+      'Earn up to Rs. 500 PKR daily from verified tasks',
+      'Priority review queue + EasyPaisa & JazzCash payouts',
+    ],
+    cancellation_terms:
+      'Transparent monthly service subscription—not an investment or profit scheme. Cancel anytime from your profile before the next billing cycle. Rewards credit upon verified daily task completion.',
     is_active: 1,
     updated_at: new Date().toISOString(),
   },
   {
     id: 'premium',
     name: 'Premium Plan',
-    tagline: 'For experienced members across all categories',
-    price_pkr: 2000,
+    tagline: '7 Daily Tasks · Rs. 150 Per Task (Rs. 1,050/day)',
+    price_pkr: 2200,
+    daily_task_limit: 7,
+    task_reward_pkr: 150,
     billing_cycle: 'Monthly Subscription',
     benefits: [
-      'Full Premium analytical dashboard & earnings charts',
-      'Access to all 6 task categories including Excel, Research & Content Writing',
-      'Priority notifications when high-reward tasks publish',
-      'Detailed downloadable CSV earnings & transaction reports',
+      'Dedicated Rs. 2,200 Premium Task Box unlocked daily',
+      '7 high-value daily tasks every day · Rs. 150 PKR per task',
+      'Earn up to Rs. 1,050 PKR daily across all categories',
+      'Top-priority verification & downloadable CSV ledger reports',
     ],
     cancellation_terms:
-      'Transparent monthly service subscription—not an investment or profit scheme. Cancel anytime from your profile; current cycle fees cover platform tools and verification access and are non-refundable once tasks are submitted. Rewards depend solely on approved work.',
+      'Transparent monthly service subscription—not an investment or profit scheme. Cancel anytime from your profile before the next billing cycle. Rewards credit upon verified daily task completion.',
     is_active: 1,
     updated_at: new Date().toISOString(),
   },
 ];
+
+export function getPlanDefaultMeta(planId: PlanId): MembershipPlan {
+  return DEFAULT_PLANS.find((p) => p.id === planId) || DEFAULT_PLANS[0];
+}
+
+export function getTodayPktDateString(dateInput?: Date | string): string {
+  try {
+    const d = dateInput instanceof Date ? dateInput : dateInput ? new Date(dateInput) : new Date();
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Karachi',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
 
 const DEFAULT_PAYMENT_METHODS: PaymentMethodSetting[] = [
   {
@@ -114,88 +174,235 @@ function futureDate(days: number): string {
 }
 
 const DEFAULT_SEED_TASKS: Array<Omit<MarketplaceTask, 'id' | 'created_at' | 'mySubmission'>> = [
+  // Starter Plan (Rs. 300) — 1 Daily Task @ Rs. 50
   {
-    title: 'Daily Quick Number & Total Check',
+    title: 'Starter Box · Daily Quick Order Total Check',
     category: 'Data Entry',
     description:
-      'Add these 3 small order amounts and write the verified total in a short sentence: Rs. 120 + Rs. 180 + Rs. 250.',
+      'Add these 3 order amounts and write the verified total in one clear line: Rs. 120 + Rs. 180 + Rs. 250.',
     instructions: [
       'Calculate the sum: 120 + 180 + 250.',
-      'Write the full answer in one clear line (e.g., "Verified total amount is Rs. ___ PKR for 3 orders").',
+      'Write a clear answer line (minimum 15 characters) and submit.',
     ],
     reward_pkr: 50,
     required_plan: 'starter',
-    deadline: futureDate(7),
+    deadline: futureDate(30),
     status: 'open',
   },
+
+  // Silver Plan (Rs. 700) — 3 Daily Tasks @ Rs. 75 each
   {
-    title: 'Daily Short Sentence Typing',
+    title: 'Silver Box #1 · Daily Customer Delivery Note Typing',
     category: 'Typing Jobs',
     description:
-      'Type this clean customer confirmation note accurately with today’s date: "Order confirmed for Lahore delivery via Cash on Delivery."',
+      'Type this clean Cash-on-Delivery confirmation message with your city name: "Order confirmed for Cash on Delivery within 48 hours."',
     instructions: [
-      'Type the confirmation sentence cleanly with proper spelling and punctuation.',
-      'Include your city name at the end and submit.',
+      'Type the confirmation message accurately without typos.',
+      'Add your city name at the end and submit.',
     ],
-    reward_pkr: 50,
-    required_plan: 'starter',
-    deadline: futureDate(7),
+    reward_pkr: 75,
+    required_plan: 'silver',
+    deadline: futureDate(30),
     status: 'open',
   },
   {
-    title: 'Daily Title Capitalization Check',
+    title: 'Silver Box #2 · Daily Product Title Capitalization',
     category: 'Document Formatting',
     description:
       'Rewrite this messy store listing title in clean Title Case: "samsung galaxy a15 128gb official pta approved box pack".',
     instructions: [
-      'Capitalize the brand, model, storage, and PTA words properly.',
-      'Submit the formatted title line with a short note (min 15 characters).',
+      'Capitalize the brand, model, storage, and PTA correctly.',
+      'Submit the formatted title line with a brief note.',
     ],
-    reward_pkr: 50,
-    required_plan: 'starter',
-    deadline: futureDate(7),
+    reward_pkr: 75,
+    required_plan: 'silver',
+    deadline: futureDate(30),
     status: 'open',
   },
   {
-    title: 'Daily Mobile Number Format Check',
+    title: 'Silver Box #3 · Daily +92 Mobile Number Formatting',
     category: 'Data Entry',
     description:
-      'Format these two numbers cleanly in +92 format: "0300 1234567" and "0345-9876543".',
+      'Convert these two Pakistani numbers into clean +92 format: "0300 1234567" and "0345-9876543".',
     instructions: [
-      'Convert both numbers into clean +923XXXXXXXXX format without spaces or dashes.',
-      'Paste both formatted numbers in one line and submit.',
+      'Format both numbers as +923XXXXXXXXX without spaces or dashes.',
+      'Paste both formatted numbers in one message and submit.',
     ],
-    reward_pkr: 50,
-    required_plan: 'starter',
-    deadline: futureDate(7),
+    reward_pkr: 75,
+    required_plan: 'silver',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+
+  // Gold Plan (Rs. 1,400) — 5 Daily Tasks @ Rs. 100 each
+  {
+    title: 'Gold Box #1 · Daily COD Ledger Sum Verification',
+    category: 'Excel Tasks',
+    description:
+      'Verify the daily Cash-on-Delivery total for 4 parcels: Rs. 1,250 + Rs. 850 + Rs. 2,100 + Rs. 600.',
+    instructions: [
+      'Calculate the combined PKR total for all 4 parcels.',
+      'Write the breakdown and final total in one clear note.',
+    ],
+    reward_pkr: 100,
+    required_plan: 'gold',
+    deadline: futureDate(30),
     status: 'open',
   },
   {
-    title: 'Daily Quick Price List Margin Check',
+    title: 'Gold Box #2 · Daily Net Profit Margin Check',
     category: 'Excel Tasks',
     description:
-      'Find the profit for 1 item: Cost = Rs. 850, Selling Price = Rs. 1,100, Delivery = Rs. 100. Write the Net Profit in PKR.',
+      'Find the net profit for 1 product: Cost = Rs. 850, Delivery = Rs. 150, Selling Price = Rs. 1,350.',
     instructions: [
-      'Calculate: Selling Price minus (Cost + Delivery).',
-      'Write a 1-line summary showing Cost, Delivery, and Net Profit in PKR.',
+      'Calculate Selling Price minus (Cost + Delivery).',
+      'Submit a 1-line profit summary in PKR.',
+    ],
+    reward_pkr: 100,
+    required_plan: 'gold',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Gold Box #3 · Daily Store Address Standardization',
+    category: 'Data Entry',
+    description:
+      'Format this delivery address cleanly with proper commas and capitalization: "house 14 street 5 gulberg iii lahore punjab".',
+    instructions: [
+      'Capitalize House, Street, Gulberg III, Lahore, Punjab properly.',
+      'Submit the cleaned delivery address line.',
+    ],
+    reward_pkr: 100,
+    required_plan: 'gold',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Gold Box #4 · Daily Short Product Highlight Writing',
+    category: 'Content Writing',
+    description:
+      'Write a clean 2-sentence highlight for wireless earbuds sold in Pakistan with Cash on Delivery.',
+    instructions: [
+      'Mention clear call quality, battery backup, and COD availability.',
+      'Keep it crisp (2 short sentences) and submit.',
+    ],
+    reward_pkr: 100,
+    required_plan: 'gold',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Gold Box #5 · Daily Invoice Reference Proofread',
+    category: 'Document Formatting',
+    description:
+      'Check and rewrite this invoice memo cleanly: "inv-2045 paid via easypaisa rs 1400 verified lahore hub".',
+    instructions: [
+      'Format invoice ID uppercase (INV-2045) and capitalize EasyPaisa and Lahore Hub.',
+      'Submit the polished invoice memo line.',
+    ],
+    reward_pkr: 100,
+    required_plan: 'gold',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+
+  // Premium Plan (Rs. 2,200) — 7 Daily Tasks @ Rs. 150 each
+  {
+    title: 'Premium Box #1 · Daily Wholesale Margin Comparison',
+    category: 'Excel Tasks',
+    description:
+      'Compare two suppliers: Supplier A = Rs. 4,200 for 6 units; Supplier B = Rs. 4,500 for 6 units with free shipping (worth Rs. 450). Which is cheaper net?',
+    instructions: [
+      'Calculate net cost for Supplier A (including Rs. 450 shipping) vs Supplier B.',
+      'State which supplier saves more and by how many PKR.',
     ],
     reward_pkr: 150,
     required_plan: 'premium',
-    deadline: futureDate(7),
+    deadline: futureDate(30),
     status: 'open',
   },
   {
-    title: 'Daily Short Product Review Note',
+    title: 'Premium Box #2 · Daily Courier Weight & Fee Check',
+    category: 'Data Entry',
+    description:
+      'Calculate total shipping cost for 3 parcels at Rs. 220 base + Rs. 80 per extra kg: Parcel 1 (1kg), Parcel 2 (2kg), Parcel 3 (3kg).',
+    instructions: [
+      'Compute fee for each parcel separately and add the total.',
+      'Write the 3 parcel charges and grand total in PKR.',
+    ],
+    reward_pkr: 150,
+    required_plan: 'premium',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Premium Box #3 · Daily City-Wise COD Directory Check',
+    category: 'Research Tasks',
+    description:
+      'List 4 major Pakistani cities for nationwide Cash-on-Delivery coverage along with their province names.',
+    instructions: [
+      'Write 4 city-province pairs cleanly (e.g., Lahore - Punjab, Karachi - Sindh).',
+      'Submit your formatted list.',
+    ],
+    reward_pkr: 150,
+    required_plan: 'premium',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Premium Box #4 · Daily E-Commerce Product Description',
     category: 'Content Writing',
     description:
-      'Write a clean 2-sentence product highlight for an EasyPaisa-friendly online store selling wireless earbuds in Pakistan.',
+      'Write a 2-sentence e-commerce listing description for a fast-charging 20,000mAh power bank in Pakistan.',
     instructions: [
-      'Mention battery life, clear call quality, and Cash-on-Delivery support.',
-      'Keep it natural and concise (2 short sentences) and submit.',
+      'Highlight fast USB-C charging, dual output, and warranty support.',
+      'Submit 2 clear, persuasive sentences.',
     ],
-    reward_pkr: 200,
+    reward_pkr: 150,
     required_plan: 'premium',
-    deadline: futureDate(7),
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Premium Box #5 · Daily Support Confirmation Typing',
+    category: 'Typing Jobs',
+    description:
+      'Type a polite 2-sentence customer support message confirming an EasyPaisa refund has been processed within 24 hours.',
+    instructions: [
+      'Keep the tone professional and reassuring.',
+      'Include a placeholder Transaction Reference and submit.',
+    ],
+    reward_pkr: 150,
+    required_plan: 'premium',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Premium Box #6 · Daily Policy Summary Formatting',
+    category: 'Document Formatting',
+    description:
+      'Summarize a 3-point Cash-on-Delivery return policy in clean numbered lines (7-day check, original packaging, receipt required).',
+    instructions: [
+      'Format all 3 conditions as clean numbered bullets 1, 2, 3.',
+      'Submit the formatted return policy summary.',
+    ],
+    reward_pkr: 150,
+    required_plan: 'premium',
+    deadline: futureDate(30),
+    status: 'open',
+  },
+  {
+    title: 'Premium Box #7 · Daily Market Price Comparison Note',
+    category: 'Research Tasks',
+    description:
+      'Compare a bundle offer (Price Rs. 3,300 for 3 shirts) against buying individually at Rs. 1,250 each and calculate total savings.',
+    instructions: [
+      'Calculate 3 × 1,250 minus 3,300.',
+      'Write the bundle savings summary clearly in PKR.',
+    ],
+    reward_pkr: 150,
+    required_plan: 'premium',
+    deadline: futureDate(30),
     status: 'open',
   },
 ];
@@ -230,6 +437,17 @@ export function normalizeReferralCode(code?: string | null): string {
 
 export function isValidReferralCode(code: string): boolean {
   return /^AE-[0-9]{5,8}$/.test(code);
+}
+
+export function normalizeReferralBaseUrl(raw?: string | null): string {
+  return (raw || '').trim().replace(/\/+$/, '');
+}
+
+export function buildReferralLink(uniqueId: string, customBaseUrl?: string | null): string {
+  const cleanCustom = normalizeReferralBaseUrl(customBaseUrl);
+  const fallbackOrigin = typeof window !== 'undefined' ? window.location.origin.replace(/\/+$/, '') : '';
+  const base = cleanCustom || fallbackOrigin;
+  return `${base}/?ref=${uniqueId}`;
 }
 
 function parsePendingProfile(
@@ -309,20 +527,57 @@ async function ensureAdminDocAndCatalog(uid: string, email: string): Promise<voi
   if (!isAdminUser) return;
 
   try {
-    const starterSnap = await getDoc(doc(db, 'plans', 'starter'));
-    if (!starterSnap.exists()) {
+    const [starterSnap, silverSnap, goldSnap, premSnap] = await Promise.all([
+      getDoc(doc(db, 'plans', 'starter')),
+      getDoc(doc(db, 'plans', 'silver')),
+      getDoc(doc(db, 'plans', 'gold')),
+      getDoc(doc(db, 'plans', 'premium')),
+    ]);
+
+    const needs4PlanMigration =
+      !starterSnap.exists() ||
+      !silverSnap.exists() ||
+      !goldSnap.exists() ||
+      !premSnap.exists() ||
+      !premSnap.data()?.daily_task_limit;
+
+    if (needs4PlanMigration) {
       for (const p of DEFAULT_PLANS) {
         await setDoc(doc(db, 'plans', p.id), {
           id: p.id,
           name: p.name,
           tagline: p.tagline,
           price_pkr: p.price_pkr,
+          daily_task_limit: p.daily_task_limit,
+          task_reward_pkr: p.task_reward_pkr,
           billing_cycle: p.billing_cycle,
           benefits: p.benefits,
           cancellation_terms: p.cancellation_terms,
           is_active: p.is_active,
           updated_at: serverTimestamp(),
         });
+      }
+
+      // Migrate old 2-tier seed tasks to the 4-plan daily tasks (1/3/5/7)
+      const existingTasks = await getDocs(collection(db, 'tasks'));
+      const batch = writeBatch(db);
+      existingTasks.docs.forEach((d) => batch.delete(d.ref));
+      for (const t of DEFAULT_SEED_TASKS) {
+        batch.set(doc(collection(db, 'tasks')), {
+          ...t,
+          created_at: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } else {
+      const existingTasks = await getDocs(collection(db, 'tasks'));
+      if (existingTasks.empty) {
+        for (const t of DEFAULT_SEED_TASKS) {
+          await addDoc(collection(db, 'tasks'), {
+            ...t,
+            created_at: serverTimestamp(),
+          });
+        }
       }
     }
 
@@ -338,16 +593,6 @@ async function ensureAdminDocAndCatalog(uid: string, email: string): Promise<voi
           withdrawal_enabled: pm.withdrawal_enabled,
           instructions: pm.instructions,
           updated_at: serverTimestamp(),
-        });
-      }
-    }
-
-    const existingTasks = await getDocs(collection(db, 'tasks'));
-    if (existingTasks.empty) {
-      for (const t of DEFAULT_SEED_TASKS) {
-        await addDoc(collection(db, 'tasks'), {
-          ...t,
-          created_at: serverTimestamp(),
         });
       }
     }
@@ -442,21 +687,29 @@ export const api = {
       const plans: MembershipPlan[] = snap.docs
         .map((d) => {
           const data = d.data();
+          const planId = d.id as PlanId;
+          const fallback = getPlanDefaultMeta(planId);
           return {
-            id: d.id as PlanId,
-            name: String(data.name),
-            tagline: String(data.tagline),
-            price_pkr: Number(data.price_pkr),
-            billing_cycle: String(data.billing_cycle),
-            benefits: Array.isArray(data.benefits) ? data.benefits.map(String) : [],
-            cancellation_terms: String(data.cancellation_terms),
+            id: planId,
+            name: String(data.name || fallback.name),
+            tagline: String(data.tagline || fallback.tagline),
+            price_pkr: Number(data.price_pkr ?? fallback.price_pkr),
+            daily_task_limit: Number(data.daily_task_limit ?? fallback.daily_task_limit),
+            task_reward_pkr: Number(data.task_reward_pkr ?? fallback.task_reward_pkr),
+            billing_cycle: String(data.billing_cycle || fallback.billing_cycle),
+            benefits: Array.isArray(data.benefits) ? data.benefits.map(String) : fallback.benefits,
+            cancellation_terms: String(data.cancellation_terms || fallback.cancellation_terms),
             is_active: Number(data.is_active ?? 1),
             updated_at: toIso(data.updated_at),
           };
         })
         .filter((p) => p.is_active === 1)
         .sort((a, b) => a.price_pkr - b.price_pkr);
-      return { plans: plans.length > 0 ? plans : DEFAULT_PLANS };
+
+      const hasAll4 = ['starter', 'silver', 'gold', 'premium'].every((id) =>
+        plans.some((p) => p.id === id)
+      );
+      return { plans: hasAll4 ? plans : DEFAULT_PLANS };
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'plans');
     }
@@ -817,7 +1070,7 @@ export const api = {
         user_id: uid,
         type: 'membership_update',
         title: 'Welcome to Ali Earns',
-        message: `Your account (${uniqueId}) is ready. Choose the Starter or Premium plan to unlock tasks and start earning PKR rewards.`,
+        message: `Your account (${uniqueId}) is ready. Choose a plan (Rs. 300, Rs. 700, Rs. 1,400, or Rs. 2,200) to unlock your daily tasks.`,
         is_read: 0,
         created_at: serverTimestamp(),
       });
@@ -959,15 +1212,18 @@ export const api = {
     let withdrawals: WithdrawalRequest[] = [];
     let transactions: WalletTransaction[] = [];
     let referrals: ReferralRecord[] = [];
+    let referralBaseUrl = '';
 
     try {
-      const [subSnap, depSnap, wdrSnap, txSnap, refSnap] = await Promise.all([
+      const [subSnap, depSnap, wdrSnap, txSnap, refSnap, baseUrl] = await Promise.all([
         getDocs(query(collection(db, 'task_submissions'), where('user_id', '==', uid))),
         getDocs(query(collection(db, 'deposit_requests'), where('user_id', '==', uid))),
         getDocs(query(collection(db, 'withdrawal_requests'), where('user_id', '==', uid))),
         getDocs(query(collection(db, 'transactions'), where('user_id', '==', uid))),
         getDocs(query(collection(db, 'referrals'), where('referrer_uid', '==', uid))),
+        api.getReferralBaseUrl(),
       ]);
+      referralBaseUrl = baseUrl;
 
       submissions = subSnap.docs.map((d) => {
         const x = d.data();
@@ -1100,7 +1356,18 @@ export const api = {
       deposits,
       withdrawals,
       referrals,
+      referralBaseUrl,
     };
+  },
+
+  async getReferralBaseUrl(): Promise<string> {
+    try {
+      const snap = await getDoc(doc(db, 'app_settings', 'public'));
+      if (!snap.exists()) return '';
+      return normalizeReferralBaseUrl(String(snap.data().referral_base_url || ''));
+    } catch {
+      return '';
+    }
   },
 
   async getTasks(): Promise<{ tasks: MarketplaceTask[]; submissions: TaskSubmission[] }> {
@@ -1110,6 +1377,8 @@ export const api = {
         getDocs(collection(db, 'tasks')),
         getDocs(query(collection(db, 'task_submissions'), where('user_id', '==', uid))),
       ]);
+
+      const todayPkt = getTodayPktDateString();
 
       const submissions: TaskSubmission[] = subSnap.docs
         .map((d) => {
@@ -1132,10 +1401,11 @@ export const api = {
         })
         .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
 
-      const subByTask = new Map<string, TaskSubmission>();
+      // Daily reset: only bind today's (PKT) submissions to the task cards so tasks reset every day
+      const todaySubByTask = new Map<string, TaskSubmission>();
       for (const s of submissions) {
-        if (!subByTask.has(s.task_id)) {
-          subByTask.set(s.task_id, s);
+        if (getTodayPktDateString(s.submitted_at) === todayPkt && !todaySubByTask.has(s.task_id)) {
+          todaySubByTask.set(s.task_id, s);
         }
       }
 
@@ -1153,10 +1423,10 @@ export const api = {
             deadline: String(data.deadline),
             status: data.status as 'open' | 'closed',
             created_at: toIso(data.created_at),
-            mySubmission: subByTask.get(d.id) || null,
+            mySubmission: todaySubByTask.get(d.id) || null,
           };
         })
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+        .sort((a, b) => a.title.localeCompare(b.title));
 
       return { tasks, submissions };
     } catch (err) {
@@ -1173,7 +1443,7 @@ export const api = {
     if (!user) throw new Error('Member profile not found.');
     if (user.status !== 'active') throw new Error('Account is suspended.');
     if (user.plan_status !== 'active' || !user.plan_id) {
-      throw new Error('Activate Starter or Premium membership before submitting task proof.');
+      throw new Error('Activate a membership plan (Rs. 300, Rs. 700, Rs. 1,400, or Rs. 2,200) before submitting tasks.');
     }
 
     const proofText = body.proofText.trim();
@@ -1190,8 +1460,45 @@ export const api = {
     if (!taskSnap.exists()) throw new Error('Task not found.');
     const task = taskSnap.data();
     if (task.status !== 'open') throw new Error('This task is closed for submissions.');
-    if (task.required_plan === 'premium' && user.plan_id !== 'premium') {
-      throw new Error('This task requires the Premium Plan.');
+
+    const requiredPlan = task.required_plan as PlanId;
+    if (requiredPlan !== user.plan_id) {
+      const reqMeta = getPlanDefaultMeta(requiredPlan);
+      throw new Error(`This task belongs to the ${reqMeta.name} (Rs. ${reqMeta.price_pkr.toLocaleString('en-PK')}) box.`);
+    }
+
+    // Enforce per-day (PKT) task allowance and prevent duplicate same-day submissions
+    const todayPkt = getTodayPktDateString();
+    let userSubSnap;
+    try {
+      userSubSnap = await getDocs(query(collection(db, 'task_submissions'), where('user_id', '==', uid)));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'task_submissions');
+    }
+    const todayActiveSubs = userSubSnap.docs.filter((d) => {
+      const x = d.data();
+      return getTodayPktDateString(toIso(x.submitted_at)) === todayPkt && x.status !== 'rejected';
+    });
+
+    if (todayActiveSubs.some((d) => String(d.data().task_id) === taskId)) {
+      throw new Error('You have already completed this task today. Come back tomorrow!');
+    }
+
+    const planMeta = getPlanDefaultMeta(user.plan_id);
+    let dailyLimit = planMeta.daily_task_limit;
+    try {
+      const pSnap = await getDoc(doc(db, 'plans', user.plan_id));
+      if (pSnap.exists() && Number(pSnap.data().daily_task_limit) > 0) {
+        dailyLimit = Number(pSnap.data().daily_task_limit);
+      }
+    } catch {
+      // Fallback to planMeta.daily_task_limit
+    }
+
+    if (todayActiveSubs.length >= dailyLimit) {
+      throw new Error(
+        `Daily task limit reached (${todayActiveSubs.length}/${dailyLimit} tasks completed today for ${planMeta.name}). Come back tomorrow!`
+      );
     }
 
     try {
@@ -1219,6 +1526,8 @@ export const api = {
 
   async subscribePlan(planId: PlanId): Promise<{ user: User; message: string }> {
     const uid = requireUid();
+    const fallbackMeta = getPlanDefaultMeta(planId);
+    let planTitle = fallbackMeta.name;
     try {
       await runTransaction(db, async (tx) => {
         const userRef = doc(db, 'users', uid);
@@ -1230,6 +1539,7 @@ export const api = {
 
         const u = uSnap.data();
         const p = pSnap.data();
+        planTitle = String(p.name || fallbackMeta.name);
         const price = Number(p.price_pkr);
         const currentBal = Number(u.wallet_deposit_balance || 0);
         if (currentBal < price) {
@@ -1261,7 +1571,7 @@ export const api = {
           type: 'plan_subscription',
           amount_pkr: price,
           reference: `PLAN-${planId.toUpperCase()}`,
-          description: `Activated ${String(p.name)} monthly service subscription`,
+          description: `Activated ${planTitle} monthly service subscription`,
           created_at: serverTimestamp(),
         });
 
@@ -1269,8 +1579,8 @@ export const api = {
         tx.set(notifRef, {
           user_id: uid,
           type: 'membership_update',
-          title: `${String(p.name)} Activated`,
-          message: `Your ${String(p.name)} subscription is active. Eligible task submissions are now unlocked.`,
+          title: `${planTitle} Activated`,
+          message: `Your ${planTitle} subscription is active. Your daily task box is now unlocked.`,
           is_read: 0,
           created_at: serverTimestamp(),
         });
@@ -1293,14 +1603,14 @@ export const api = {
             type: 'referral_bonus',
             amount_pkr: REFERRAL_BONUS_PKR,
             reference: `REF-${String(u.unique_id)}`,
-            description: `Rs. ${REFERRAL_BONUS_PKR} referral bonus from ${String(u.name)} (${String(u.unique_id)}) activating ${String(p.name)}`,
+            description: `Rs. ${REFERRAL_BONUS_PKR} referral bonus from ${String(u.name)} (${String(u.unique_id)}) activating ${planTitle}`,
             created_at: serverTimestamp(),
           });
           tx.set(doc(collection(db, 'notifications')), {
             user_id: referrerUid,
             type: 'referral_bonus',
             title: 'Rs. 200 Referral Bonus Credited!',
-            message: `${String(u.name)} (${String(u.unique_id)}) activated ${String(p.name)} using your referral link. Rs. ${REFERRAL_BONUS_PKR} PKR has been added to your withdrawable balance.`,
+            message: `${String(u.name)} (${String(u.unique_id)}) activated ${planTitle} using your referral link. Rs. ${REFERRAL_BONUS_PKR} PKR has been added to your withdrawable balance.`,
             is_read: 0,
             created_at: serverTimestamp(),
           });
@@ -1314,7 +1624,7 @@ export const api = {
 
     const updated = await hydrateUser(uid);
     if (!updated) throw new Error('Member profile not found.');
-    return { user: updated, message: `${planId === 'premium' ? 'Premium' : 'Starter'} Plan activated.` };
+    return { user: updated, message: `${planTitle} activated.` };
   },
 
   async cancelPlan(): Promise<{ user: User; message: string }> {
@@ -1512,18 +1822,23 @@ export const api = {
   // ---------- Administrator Operations ----------
 
   async getAdminOverview(): Promise<AdminOverviewPayload> {
-    requireUid();
+    const uid = requireUid();
+    const adminEmail = auth.currentUser?.email || '';
+    await ensureAdminDocAndCatalog(uid, adminEmail);
     try {
-      const [usersSnap, tasksSnap, subSnap, depSnap, wdrSnap, txSnap, plansRes, pmRes] = await Promise.all([
-        getDocs(collection(db, 'users')),
-        getDocs(collection(db, 'tasks')),
-        getDocs(collection(db, 'task_submissions')),
-        getDocs(collection(db, 'deposit_requests')),
-        getDocs(collection(db, 'withdrawal_requests')),
-        getDocs(collection(db, 'transactions')),
-        api.getPlans(),
-        api.getPaymentMethods(),
-      ]);
+      const [usersSnap, tasksSnap, subSnap, depSnap, wdrSnap, txSnap, refSnap, plansRes, pmRes, referralBaseUrl] =
+        await Promise.all([
+          getDocs(collection(db, 'users')),
+          getDocs(collection(db, 'tasks')),
+          getDocs(collection(db, 'task_submissions')),
+          getDocs(collection(db, 'deposit_requests')),
+          getDocs(collection(db, 'withdrawal_requests')),
+          getDocs(collection(db, 'transactions')),
+          getDocs(collection(db, 'referrals')),
+          api.getPlans(),
+          api.getPaymentMethods(),
+          api.getReferralBaseUrl(),
+        ]);
 
       const privateMap = new Map<string, { email: string; phone: string }>();
       await Promise.all(
@@ -1680,6 +1995,30 @@ export const api = {
         })
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
+      const currentAdminUser = userById.get(uid);
+      if (currentAdminUser) {
+        void api.ensureMyReferralCode(currentAdminUser);
+      }
+
+      const referrals: ReferralRecord[] = refSnap.docs
+        .map((d) => {
+          const x = d.data();
+          return {
+            id: d.id,
+            referred_uid: String(x.referred_uid),
+            referred_name: String(x.referred_name),
+            referred_unique_id: String(x.referred_unique_id),
+            referrer_uid: String(x.referrer_uid),
+            referrer_code: String(x.referrer_code),
+            bonus_pkr: Number(x.bonus_pkr || REFERRAL_BONUS_PKR),
+            status: (x.status as 'registered' | 'rewarded') || 'registered',
+            plan_id: (x.plan_id as PlanId | null) || null,
+            created_at: toIso(x.created_at),
+            rewarded_at: toNullableIso(x.rewarded_at),
+          };
+        })
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
       const membersOnly = users.filter((u) => u.role !== 'admin');
 
       return {
@@ -1705,6 +2044,8 @@ export const api = {
         transactions,
         plans: plansRes.plans,
         paymentMethods: pmRes.paymentMethods,
+        referrals,
+        referralBaseUrl,
       };
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'admin_overview');
@@ -1752,11 +2093,12 @@ export const api = {
         status: 'open',
         created_at: serverTimestamp(),
       });
+      const planMeta = getPlanDefaultMeta(body.requiredPlan);
       batch.set(doc(collection(db, 'notifications')), {
         user_id: 'all',
         type: 'task_new',
         title: `New ${body.category} Task`,
-        message: `${title} (${body.requiredPlan === 'premium' ? 'Premium' : 'Starter'} tier · Rs. ${reward.toLocaleString('en-PK')} PKR) is now open.`,
+        message: `${title} (${planMeta.name} · Rs. ${reward.toLocaleString('en-PK')} PKR) is now open.`,
         is_read: 0,
         created_at: serverTimestamp(),
       });
@@ -1809,6 +2151,22 @@ export const api = {
 
   async replaceWithSimpleDailyTasks(): Promise<{ ok: boolean; count: number }> {
     try {
+      for (const p of DEFAULT_PLANS) {
+        await setDoc(doc(db, 'plans', p.id), {
+          id: p.id,
+          name: p.name,
+          tagline: p.tagline,
+          price_pkr: p.price_pkr,
+          daily_task_limit: p.daily_task_limit,
+          task_reward_pkr: p.task_reward_pkr,
+          billing_cycle: p.billing_cycle,
+          benefits: p.benefits,
+          cancellation_terms: p.cancellation_terms,
+          is_active: p.is_active,
+          updated_at: serverTimestamp(),
+        });
+      }
+
       const existingSnap = await getDocs(collection(db, 'tasks'));
       const batch = writeBatch(db);
       existingSnap.docs.forEach((d) => batch.delete(d.ref));
@@ -1816,15 +2174,15 @@ export const api = {
         const ref = doc(collection(db, 'tasks'));
         batch.set(ref, {
           ...t,
-          deadline: futureDate(7),
+          deadline: futureDate(30),
           created_at: serverTimestamp(),
         });
       }
       batch.set(doc(collection(db, 'notifications')), {
         user_id: 'all',
         type: 'task_new',
-        title: 'Simple Daily Tasks Updated',
-        message: 'New quick daily tasks starting at Rs. 50 PKR are now available in the Task Marketplace.',
+        title: '4-Plan Daily Task Boxes Updated',
+        message: 'Daily tasks updated: Starter (1×Rs.50), Silver (3×Rs.75), Gold (5×Rs.100), and Premium (7×Rs.150).',
         is_read: 0,
         created_at: serverTimestamp(),
       });
@@ -1914,24 +2272,29 @@ export const api = {
 
         const purpose = String(dep.purpose || '');
         const intendedPlanId: PlanId | null =
-          purpose === 'plan_starter' ? 'starter' : purpose === 'plan_premium' ? 'premium' : null;
+          purpose === 'plan_starter'
+            ? 'starter'
+            : purpose === 'plan_silver'
+              ? 'silver'
+              : purpose === 'plan_gold'
+                ? 'gold'
+                : purpose === 'plan_premium'
+                  ? 'premium'
+                  : null;
         const planSnap = intendedPlanId ? await tx.get(doc(db, 'plans', intendedPlanId)) : null;
 
         const amount = Number(dep.amount_pkr || 0);
         const newDepositBalance = Number(u.wallet_deposit_balance || 0) + amount;
 
+        const fallbackPlan = intendedPlanId ? getPlanDefaultMeta(intendedPlanId) : null;
         const planPrice =
           planSnap && planSnap.exists()
             ? Number(planSnap.data().price_pkr)
-            : intendedPlanId === 'premium'
-              ? 2000
-              : 300;
+            : fallbackPlan?.price_pkr ?? 300;
         const planName =
           planSnap && planSnap.exists()
             ? String(planSnap.data().name)
-            : intendedPlanId === 'premium'
-              ? 'Premium Plan'
-              : 'Starter Plan';
+            : fallbackPlan?.name ?? 'Starter Plan';
 
         const shouldAutoActivate = Boolean(decision === 'approved' && intendedPlanId && newDepositBalance >= planPrice);
 
@@ -2048,7 +2411,8 @@ export const api = {
 
   async adminActivateMemberPlan(userId: string, planId: PlanId): Promise<{ ok: boolean; message: string }> {
     try {
-      let activatedName = planId === 'premium' ? 'Premium Plan' : 'Starter Plan';
+      const fallbackPlan = getPlanDefaultMeta(planId);
+      let activatedName = fallbackPlan.name;
       await runTransaction(db, async (tx) => {
         const userRef = doc(db, 'users', userId);
         const planRef = doc(db, 'plans', planId);
@@ -2061,7 +2425,7 @@ export const api = {
           throw new Error('This plan is already active for this member.');
         }
 
-        const planPrice = pSnap.exists() ? Number(pSnap.data().price_pkr) : (planId === 'premium' ? 2000 : 300);
+        const planPrice = pSnap.exists() ? Number(pSnap.data().price_pkr) : fallbackPlan.price_pkr;
         activatedName = pSnap.exists() ? String(pSnap.data().name) : activatedName;
         const currentBal = Number(u.wallet_deposit_balance || 0);
 
@@ -2214,15 +2578,27 @@ export const api = {
 
   async updatePlan(
     planId: PlanId,
-    body: { name: string; tagline: string; pricePkr: number; benefits: string[]; cancellationTerms: string }
+    body: {
+      name: string;
+      tagline: string;
+      pricePkr: number;
+      dailyTaskLimit: number;
+      taskRewardPkr: number;
+      benefits: string[];
+      cancellationTerms: string;
+    }
   ): Promise<{ ok: boolean }> {
     const benefits = body.benefits.map((s) => s.trim()).filter(Boolean).slice(0, 12);
+    const dailyLimit = Math.max(1, Math.min(50, Math.round(Number(body.dailyTaskLimit))));
+    const rewardPkr = Math.max(20, Math.min(50000, Math.round(Number(body.taskRewardPkr))));
     try {
       await setDoc(doc(db, 'plans', planId), {
         id: planId,
         name: body.name.trim(),
         tagline: body.tagline.trim(),
         price_pkr: Math.round(Number(body.pricePkr)),
+        daily_task_limit: dailyLimit,
+        task_reward_pkr: rewardPkr,
         billing_cycle: 'Monthly Subscription',
         benefits,
         cancellation_terms: body.cancellationTerms.trim(),
@@ -2283,6 +2659,23 @@ export const api = {
       return { ok: true };
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `withdrawal_requests/${id}`);
+    }
+  },
+
+  async updateReferralBaseUrl(rawUrl: string): Promise<{ ok: boolean; referralBaseUrl: string }> {
+    const clean = normalizeReferralBaseUrl(rawUrl);
+    if (clean && (!/^https?:\/\/[a-zA-Z0-9._:/-]+$/.test(clean) || clean.length > 200)) {
+      throw new Error('Enter a valid website link starting with https:// or http:// (or leave blank for automatic domain).');
+    }
+    try {
+      await setDoc(doc(db, 'app_settings', 'public'), {
+        id: 'public',
+        referral_base_url: clean,
+        updated_at: serverTimestamp(),
+      });
+      return { ok: true, referralBaseUrl: clean };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, 'app_settings/public');
     }
   },
 };

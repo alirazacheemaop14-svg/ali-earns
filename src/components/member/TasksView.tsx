@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, FileUp, Search, X } from 'lucide-react';
-import { api } from '../../lib/api';
+import { CheckCircle2, ClipboardCheck, FileUp, Lock, Search, X } from 'lucide-react';
+import { api, DEFAULT_PLANS, getTodayPktDateString } from '../../lib/api';
 import { fileToDataUrl, formatDateOnly, formatPKR } from '../../lib/format';
-import type { MarketplaceTask, TaskCategory, User } from '../../types';
+import type { MarketplaceTask, MembershipPlan, PlanId, TaskCategory, TaskSubmission, User } from '../../types';
 import { StatusText } from './StatusText';
 
 interface TasksViewProps {
   user: User;
+  plans: MembershipPlan[];
   tasks: MarketplaceTask[];
+  submissions: TaskSubmission[];
   onRefresh: () => Promise<void>;
   onGoToPlans: () => void;
 }
@@ -22,7 +24,37 @@ const CATEGORIES: Array<'All' | TaskCategory> = [
   'Document Formatting',
 ];
 
-export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProps) {
+const PLAN_ACCENT: Record<
+  PlanId,
+  { border: string; headerBg: string; badge: string; boxTitle: string }
+> = {
+  starter: {
+    border: 'border-slate-200',
+    headerBg: 'bg-slate-50',
+    badge: 'bg-slate-900 text-white',
+    boxTitle: 'Rs. 300 Plan Box',
+  },
+  silver: {
+    border: 'border-sky-200',
+    headerBg: 'bg-sky-50/70',
+    badge: 'bg-sky-700 text-white',
+    boxTitle: 'Rs. 700 Plan Box',
+  },
+  gold: {
+    border: 'border-amber-200',
+    headerBg: 'bg-amber-50/70',
+    badge: 'bg-amber-600 text-white',
+    boxTitle: 'Rs. 1,400 Plan Box',
+  },
+  premium: {
+    border: 'border-[#0B1F3A]',
+    headerBg: 'bg-[#0B1F3A] text-white',
+    badge: 'bg-[#16A34A] text-white',
+    boxTitle: 'Rs. 2,200 Plan Box',
+  },
+};
+
+export function TasksView({ user, plans, tasks, submissions, onRefresh, onGoToPlans }: TasksViewProps) {
   const [category, setCategory] = useState<'All' | TaskCategory>('All');
   const [search, setSearch] = useState('');
   const [selectedTask, setSelectedTask] = useState<MarketplaceTask | null>(null);
@@ -33,6 +65,33 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const activePlansList = plans.length > 0 ? plans : DEFAULT_PLANS;
+
+  // Put user's currently active plan box at the top so they immediately see their daily work box
+  const orderedPlans = useMemo(() => {
+    const sorted = [...activePlansList].sort((a, b) => a.price_pkr - b.price_pkr);
+    if (user.plan_status === 'active' && user.plan_id) {
+      const idx = sorted.findIndex((p) => p.id === user.plan_id);
+      if (idx > 0) {
+        const [activePlan] = sorted.splice(idx, 1);
+        sorted.unshift(activePlan);
+      }
+    }
+    return sorted;
+  }, [activePlansList, user.plan_id, user.plan_status]);
+
+  const todayPkt = getTodayPktDateString();
+  const todayUsedCount = useMemo(() => {
+    return submissions.filter(
+      (s) => getTodayPktDateString(s.submitted_at) === todayPkt && s.status !== 'rejected'
+    ).length;
+  }, [submissions, todayPkt]);
+
+  const activePlanObj = useMemo(
+    () => activePlansList.find((p) => p.id === user.plan_id) || null,
+    [activePlansList, user.plan_id]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
@@ -42,11 +101,10 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
     });
   }, [tasks, category, search]);
 
-  const canAccessTask = (task: MarketplaceTask) => {
-    if (user.plan_status !== 'active' || !user.plan_id) return false;
-    if (task.required_plan === 'premium' && user.plan_id !== 'premium') return false;
-    return true;
-  };
+  const isPlanBoxUnlocked = (planId: PlanId) =>
+    user.plan_status === 'active' && user.plan_id === planId;
+
+  const canAccessTask = (task: MarketplaceTask) => isPlanBoxUnlocked(task.required_plan);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -90,9 +148,9 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">Simple Daily Tasks</h1>
+          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">Daily Task Boxes</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Complete quick 1-minute tasks below to earn PKR rewards. Rewards credit after admin approval.
+            Each membership plan has its own dedicated daily task box. Tasks reset automatically every day.
           </p>
         </div>
 
@@ -108,10 +166,10 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
         </div>
       </div>
 
-      {user.plan_status !== 'active' && (
+      {user.plan_status !== 'active' ? (
         <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-amber-900">
-            <strong className="font-semibold">Membership Required:</strong> Activate the Starter Plan (Rs. 300) or Premium Plan (Rs. 2,000) to unlock daily tasks.
+            <strong className="font-semibold">Membership Required:</strong> Activate a plan (Rs. 300, Rs. 700, Rs. 1,400, or Rs. 2,200) to unlock your daily task box.
           </div>
           <button
             type="button"
@@ -120,6 +178,23 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
           >
             View Plans
           </button>
+        </div>
+      ) : activePlanObj && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50/80 p-4">
+          <div className="text-sm text-emerald-950">
+            <strong className="font-semibold">Active Plan: {activePlanObj.name} ({formatPKR(activePlanObj.price_pkr)})</strong>
+            <p className="text-xs text-emerald-800 mt-0.5">
+              Daily Allowance: {activePlanObj.daily_task_limit} task{activePlanObj.daily_task_limit > 1 ? 's' : ''}/day ·{' '}
+              {formatPKR(activePlanObj.task_reward_pkr)} per task · Daily Potential:{' '}
+              {formatPKR(activePlanObj.daily_task_limit * activePlanObj.task_reward_pkr)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-emerald-300 bg-white px-4 py-2 text-right">
+            <p className="text-[11px] font-medium text-slate-500">Completed Today</p>
+            <p className="font-mono text-base font-bold text-[#16A34A] tabular-nums">
+              {todayUsedCount} / {activePlanObj.daily_task_limit}
+            </p>
+          </div>
         </div>
       )}
 
@@ -147,102 +222,177 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
         ))}
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
-          <p className="text-sm font-medium text-slate-700">No tasks match your current filter.</p>
-          <p className="mt-1 text-xs text-slate-500">Try selecting All categories or clearing your search query.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {filtered.map((task) => {
-            const unlocked = canAccessTask(task);
-            const sub = task.mySubmission;
+      {/* 4 Separate Plan Task Boxes */}
+      <div className="space-y-6">
+        {orderedPlans.map((plan) => {
+          const boxTasks = filtered.filter((t) => t.required_plan === plan.id);
+          const unlocked = isPlanBoxUnlocked(plan.id);
+          const accent = PLAN_ACCENT[plan.id] || PLAN_ACCENT.starter;
+          const isPremiumHeader = plan.id === 'premium';
+          const dailyLimit = plan.daily_task_limit || 1;
+          const dailyTotalPotential = dailyLimit * (plan.task_reward_pkr || 50);
+          const limitReached = unlocked && todayUsedCount >= dailyLimit;
 
-            return (
-              <div key={task.id} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
+          return (
+            <section
+              key={plan.id}
+              className={`overflow-hidden rounded-2xl border bg-white ${
+                unlocked ? 'border-[#16A34A] ring-1 ring-[#16A34A]/20' : accent.border
+              }`}
+            >
+              {/* Separate Box Header */}
+              <div className={`flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${accent.headerBg} ${isPremiumHeader ? 'border-white/15' : 'border-slate-200'}`}>
                 <div>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-xs text-slate-500">
-                        {task.category} · {task.required_plan === 'premium' ? 'Premium Tier' : 'Starter Tier'} · Due {formatDateOnly(task.deadline)}
-                      </p>
-                      <h2 className="mt-1 font-display text-base font-bold text-[#0B1F3A]">{task.title}</h2>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="font-mono text-base font-bold text-[#16A34A] tabular-nums">
-                        {formatPKR(task.reward_pkr)}
-                      </p>
-                      <p className="text-[11px] text-slate-400">Task Reward</p>
-                    </div>
-                  </div>
-
-                  <p className="mt-3 text-sm leading-relaxed text-slate-600">{task.description}</p>
-
-                  {task.instructions.length > 0 && (
-                    <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                      {task.instructions[0]}
-                    </div>
-                  )}
-
-                  {sub && (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      <StatusText status={sub.status} />
-                      <span className="text-xs text-slate-500">
-                        Submitted {formatDateOnly(sub.submitted_at)}
-                        {sub.admin_note ? ` · Note: ${sub.admin_note}` : ''}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-md px-2.5 py-0.5 font-mono text-xs font-bold ${accent.badge}`}>
+                      {accent.boxTitle}
+                    </span>
+                    <h2 className={`font-display text-lg font-bold ${isPremiumHeader ? 'text-white' : 'text-[#0B1F3A]'}`}>
+                      {plan.name} Tasks
+                    </h2>
+                    {unlocked ? (
+                      <span className="rounded-md bg-[#16A34A] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                        Your Active Box
                       </span>
-                    </div>
-                  )}
+                    ) : (
+                      <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold ${isPremiumHeader ? 'bg-white/15 text-slate-200' : 'bg-slate-200/80 text-slate-700'}`}>
+                        <Lock className="h-3 w-3" />
+                        Locked
+                      </span>
+                    )}
+                  </div>
+                  <p className={`mt-1 text-xs ${isPremiumHeader ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {dailyLimit} task{dailyLimit > 1 ? 's' : ''} per day · {formatPKR(plan.task_reward_pkr)} per task · Up to {formatPKR(dailyTotalPotential)}/day
+                  </p>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTask(task);
-                      setError(null);
-                    }}
-                    className="text-xs font-semibold text-[#0B1F3A] hover:text-[#16A34A] cursor-pointer"
-                  >
-                    View Task Details
-                  </button>
-
-                  {sub?.status === 'approved' ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
-                      <CheckCircle2 className="h-4 w-4" />
-                      Reward Credited
-                    </span>
-                  ) : sub?.status === 'pending' ? (
-                    <span className="text-xs font-medium text-amber-700">Awaiting Review</span>
-                  ) : !unlocked ? (
-                    <button
-                      type="button"
-                      onClick={onGoToPlans}
-                      className="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0B1F3A] hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Requires {task.required_plan === 'premium' ? 'Premium' : 'Starter'} Plan
-                    </button>
-                  ) : task.status === 'closed' ? (
-                    <span className="text-xs font-medium text-slate-500">Task Closed</span>
+                <div className="flex items-center gap-3 shrink-0">
+                  {unlocked ? (
+                    <div className={`rounded-lg px-3 py-1.5 text-right ${isPremiumHeader ? 'bg-white/10' : 'bg-white border border-emerald-200'}`}>
+                      <p className={`text-[10px] font-medium ${isPremiumHeader ? 'text-slate-300' : 'text-slate-500'}`}>
+                        Today&apos;s Progress
+                      </p>
+                      <p className={`font-mono text-sm font-bold tabular-nums ${isPremiumHeader ? 'text-[#22C55E]' : 'text-[#16A34A]'}`}>
+                        {todayUsedCount} / {dailyLimit} Done
+                      </p>
+                    </div>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedTask(task);
-                        setError(null);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#15803D] whitespace-nowrap shrink-0 cursor-pointer"
+                      onClick={onGoToPlans}
+                      className={`rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                        isPremiumHeader
+                          ? 'bg-[#16A34A] text-white hover:bg-[#15803D]'
+                          : 'bg-[#0B1F3A] text-white hover:bg-[#122c50]'
+                      }`}
                     >
-                      <ClipboardCheck className="h-3.5 w-3.5" />
-                      Complete Task ({formatPKR(task.reward_pkr)})
+                      Activate {formatPKR(plan.price_pkr)} Plan
                     </button>
                   )}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+
+              {/* Tasks Inside This Plan Box */}
+              <div className="p-5">
+                {boxTasks.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-500">
+                    No tasks match your search/category filter inside {plan.name}.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    {boxTasks.map((task) => {
+                      const sub = task.mySubmission;
+                      return (
+                        <div
+                          key={task.id}
+                          className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-4">
+                              <div>
+                                <p className="text-[11px] text-slate-500">
+                                  {task.category} · Due {formatDateOnly(task.deadline)}
+                                </p>
+                                <h3 className="mt-1 font-display text-sm font-bold text-[#0B1F3A]">{task.title}</h3>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <p className="font-mono text-base font-bold text-[#16A34A] tabular-nums">
+                                  {formatPKR(task.reward_pkr)}
+                                </p>
+                                <p className="text-[10px] text-slate-400">Per Task</p>
+                              </div>
+                            </div>
+
+                            <p className="mt-2.5 text-xs leading-relaxed text-slate-600">{task.description}</p>
+
+                            {sub && (
+                              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5">
+                                <StatusText status={sub.status} />
+                                <span className="text-[11px] text-slate-500">
+                                  Today ({formatDateOnly(sub.submitted_at)})
+                                  {sub.admin_note ? ` · Note: ${sub.admin_note}` : ''}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200/80 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedTask(task);
+                                setError(null);
+                              }}
+                              className="text-xs font-semibold text-[#0B1F3A] hover:text-[#16A34A] cursor-pointer"
+                            >
+                              View Task Details
+                            </button>
+
+                            {sub?.status === 'approved' ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
+                                <CheckCircle2 className="h-4 w-4" />
+                                Completed Today
+                              </span>
+                            ) : sub?.status === 'pending' ? (
+                              <span className="text-xs font-medium text-amber-700">Awaiting Review</span>
+                            ) : !unlocked ? (
+                              <button
+                                type="button"
+                                onClick={onGoToPlans}
+                                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1F3A] hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                Requires {formatPKR(plan.price_pkr)} Plan
+                              </button>
+                            ) : limitReached ? (
+                              <span className="text-xs font-medium text-slate-500">
+                                Daily Limit Reached ({todayUsedCount}/{dailyLimit})
+                              </span>
+                            ) : task.status === 'closed' ? (
+                              <span className="text-xs font-medium text-slate-500">Task Closed</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTask(task);
+                                  setError(null);
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#15803D] whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <ClipboardCheck className="h-3.5 w-3.5" />
+                                Complete Task ({formatPKR(task.reward_pkr)})
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
 
       {/* Task Details & Quick Submission Modal */}
       {selectedTask && (
@@ -251,7 +401,7 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
               <div>
                 <p className="text-xs text-slate-500">
-                  {selectedTask.category} · {selectedTask.required_plan === 'premium' ? 'Premium Plan' : 'Starter Plan'}
+                  {selectedTask.category} · {activePlansList.find((p) => p.id === selectedTask.required_plan)?.name || selectedTask.required_plan}
                 </p>
                 <h3 className="mt-1 font-display text-lg font-bold text-[#0B1F3A]">{selectedTask.title}</h3>
               </div>
@@ -292,14 +442,16 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
               {selectedTask.mySubmission && selectedTask.mySubmission.status !== 'rejected' ? (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#0B1F3A]">Your Answer</span>
+                    <span className="text-xs font-semibold text-[#0B1F3A]">Today&apos;s Submitted Answer</span>
                     <StatusText status={selectedTask.mySubmission.status} />
                   </div>
                   <p className="mt-2 text-sm text-slate-700 whitespace-pre-wrap">{selectedTask.mySubmission.proof_text}</p>
                 </div>
               ) : !canAccessTask(selectedTask) ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                  Activate the {selectedTask.required_plan === 'premium' ? 'Premium Plan' : 'Starter Plan'} to complete this task.
+                  Activate the{' '}
+                  {activePlansList.find((p) => p.id === selectedTask.required_plan)?.name || selectedTask.required_plan}{' '}
+                  ({formatPKR(activePlansList.find((p) => p.id === selectedTask.required_plan)?.price_pkr || 300)}) to unlock this task box.
                 </div>
               ) : selectedTask.status !== 'open' ? (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">

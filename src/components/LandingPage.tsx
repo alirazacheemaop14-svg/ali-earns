@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, Check, FileSpreadsheet, FileText, Keyboard, Search, ShieldCheck, Table2, Wallet } from 'lucide-react';
 import type { MarketplaceTask, MembershipPlan, PaymentMethodSetting } from '../types';
+import { getPlanDefaultMeta } from '../lib/api';
 import { formatDateOnly, formatPKR } from '../lib/format';
 import { BrandLogo } from './BrandLogo';
 
@@ -186,11 +187,11 @@ export function LandingPage({ plans, publicTasks, paymentMethods, onNavigateAuth
             },
             {
               step: '02. Select Membership',
-              desc: 'Choose the Starter (Rs. 300) or Premium (Rs. 2,000) service subscription via EasyPaisa or JazzCash.',
+              desc: 'Choose Rs. 300 (1 task), Rs. 700 (3 tasks), Rs. 1,400 (5 tasks), or Rs. 2,200 (7 tasks) via EasyPaisa or JazzCash.',
             },
             {
-              step: '03. Complete Quick Daily Tasks',
-              desc: 'Pick short 1-minute tasks like quick checks, short typing, or formatting and submit your answer.',
+              step: '03. Complete Your Daily Box',
+              desc: 'Open your plan box every day (Rs. 50, Rs. 75, Rs. 100, or Rs. 150 per task) and submit your answers.',
             },
             {
               step: '04. Withdraw & Refer (Rs. 200)',
@@ -257,12 +258,12 @@ export function LandingPage({ plans, publicTasks, paymentMethods, onNavigateAuth
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {publicTasks.slice(0, 6).map((task) => (
+                      {publicTasks.slice(0, 8).map((task) => (
                         <tr key={task.id} className="hover:bg-slate-50/70">
                           <td className="px-4 py-3 font-medium text-[#0B1F3A]">{task.title}</td>
                           <td className="px-4 py-3 text-slate-600">{task.category}</td>
                           <td className="px-4 py-3 text-slate-600">
-                            {task.required_plan === 'premium' ? 'Premium' : 'Starter'}
+                            {getPlanDefaultMeta(task.required_plan).name}
                           </td>
                           <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
                             {formatDateOnly(task.deadline)}
@@ -290,9 +291,12 @@ export function LandingPage({ plans, publicTasks, paymentMethods, onNavigateAuth
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
           {plans.map((plan) => {
             const isPremium = plan.id === 'premium';
+            const meta = getPlanDefaultMeta(plan.id);
+            const dailyLimit = plan.daily_task_limit || meta.daily_task_limit;
+            const taskReward = plan.task_reward_pkr || meta.task_reward_pkr;
             return (
               <div
                 key={plan.id}
@@ -303,32 +307,53 @@ export function LandingPage({ plans, publicTasks, paymentMethods, onNavigateAuth
                 }`}
               >
                 <div>
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-display text-xl font-bold">{plan.name}</h3>
-                      <p className={`mt-1 text-sm ${isPremium ? 'text-slate-300' : 'text-slate-600'}`}>
+                      <h3 className="font-display text-lg font-bold">{plan.name}</h3>
+                      <p className={`mt-1 text-xs ${isPremium ? 'text-slate-300' : 'text-slate-600'}`}>
                         {plan.tagline}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-mono text-2xl font-bold tabular-nums">{formatPKR(plan.price_pkr)}</p>
-                      <p className={`text-xs ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>
+                    <div className="text-right shrink-0">
+                      <p className="font-mono text-xl font-bold tabular-nums">{formatPKR(plan.price_pkr)}</p>
+                      <p className={`text-[11px] ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>
                         {plan.billing_cycle}
                       </p>
                     </div>
                   </div>
 
-                  <ul className={`mt-6 space-y-2.5 border-t pt-5 text-sm ${isPremium ? 'border-white/15' : 'border-slate-200'}`}>
+                  <div
+                    className={`mt-4 grid grid-cols-3 gap-2 rounded-lg p-2.5 text-center ${
+                      isPremium ? 'bg-white/10' : 'bg-slate-50 border border-slate-200'
+                    }`}
+                  >
+                    <div>
+                      <p className={`text-[10px] ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>Daily Tasks</p>
+                      <p className="font-mono text-xs font-bold">{dailyLimit}/day</p>
+                    </div>
+                    <div>
+                      <p className={`text-[10px] ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>Per Task</p>
+                      <p className={`font-mono text-xs font-bold ${isPremium ? 'text-[#22C55E]' : 'text-[#16A34A]'}`}>
+                        {formatPKR(taskReward)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className={`text-[10px] ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>Daily Total</p>
+                      <p className="font-mono text-xs font-bold">{formatPKR(dailyLimit * taskReward)}</p>
+                    </div>
+                  </div>
+
+                  <ul className={`mt-5 space-y-2 border-t pt-4 text-xs ${isPremium ? 'border-white/15' : 'border-slate-200'}`}>
                     {plan.benefits.map((benefit, i) => (
-                      <li key={i} className="flex items-start gap-2.5">
-                        <Check className={`mt-0.5 h-4 w-4 shrink-0 ${isPremium ? 'text-[#22C55E]' : 'text-[#16A34A]'}`} />
+                      <li key={i} className="flex items-start gap-2">
+                        <Check className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isPremium ? 'text-[#22C55E]' : 'text-[#16A34A]'}`} />
                         <span className={isPremium ? 'text-slate-100' : 'text-slate-700'}>{benefit}</span>
                       </li>
                     ))}
                   </ul>
 
-                  <p className={`mt-5 rounded-lg p-3 text-xs leading-relaxed ${isPremium ? 'bg-white/10 text-slate-200' : 'bg-slate-50 text-slate-600'}`}>
-                    <strong className="font-semibold">Fees &amp; Cancellation:</strong> {plan.cancellation_terms}
+                  <p className={`mt-4 rounded-lg p-2.5 text-[11px] leading-relaxed ${isPremium ? 'bg-white/10 text-slate-200' : 'bg-slate-50 text-slate-600'}`}>
+                    <strong className="font-semibold">Terms:</strong> {plan.cancellation_terms}
                   </p>
                 </div>
 
@@ -372,7 +397,7 @@ export function LandingPage({ plans, publicTasks, paymentMethods, onNavigateAuth
                   EasyPaisa &amp; JazzCash Deposits
                 </h3>
                 <p className="mt-2 text-sm text-slate-600">
-                  Submit a deposit request in PKR to fund your Starter or Premium membership subscription.
+                  Submit a deposit request in PKR to fund your Rs. 300, Rs. 700, Rs. 1,400, or Rs. 2,200 membership subscription.
                 </p>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">

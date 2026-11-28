@@ -15,13 +15,14 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, buildReferralLink, getPlanDefaultMeta } from '../lib/api';
 import { formatDateTime, formatPKR } from '../lib/format';
 import type {
   AppNotification,
   DashboardPayload,
   MarketplaceTask,
   MembershipPlan,
+  TaskSubmission,
   User,
 } from '../types';
 import { BrandLogo } from './BrandLogo';
@@ -51,6 +52,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
 
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [tasks, setTasks] = useState<MarketplaceTask[]>([]);
+  const [submissions, setSubmissions] = useState<TaskSubmission[]>([]);
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,6 +73,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
       setDashboard(dashRes);
       onUserUpdated(dashRes.user);
       setTasks(taskRes.tasks);
+      setSubmissions(taskRes.submissions);
       setPlans(planRes.plans);
       setNotifications(notifRes.notifications);
     } catch (err) {
@@ -126,7 +129,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
 
   const navItems: Array<{ id: MemberTab; label: string; icon: typeof LayoutDashboard }> = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'tasks', label: 'Task Marketplace', icon: Briefcase },
+    { id: 'tasks', label: 'Daily Task Boxes', icon: Briefcase },
     { id: 'plans', label: 'Membership Plans', icon: CreditCard },
     { id: 'deposits', label: 'Deposits', icon: ArrowDownToLine },
     { id: 'withdrawals', label: 'Withdrawals', icon: ArrowUpFromLine },
@@ -364,37 +367,71 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                     </div>
                     <div className="text-sm text-slate-600">
                       Plan:{' '}
-                      <span className="font-semibold text-[#0B1F3A] capitalize">
-                        {dashboard.user.plan_id ? `${dashboard.user.plan_id} (${dashboard.user.plan_status})` : 'No Active Plan'}
+                      <span className="font-semibold text-[#0B1F3A]">
+                        {dashboard.user.plan_id
+                          ? `${plans.find((p) => p.id === dashboard.user.plan_id)?.name || getPlanDefaultMeta(dashboard.user.plan_id).name} (${dashboard.user.plan_status})`
+                          : 'No Active Plan'}
                       </span>
                     </div>
                   </div>
 
-                  {dashboard.user.plan_status !== 'active' && dashboard.stats.walletDepositBalance >= 300 && (
-                    <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="text-sm text-emerald-900">
-                        <strong className="font-semibold">Deposit Approved ({formatPKR(dashboard.stats.walletDepositBalance)}):</strong>{' '}
-                        Tap Activate Starter Plan to unlock tasks now, or open Membership Plans for Premium.
+                  {dashboard.user.plan_status !== 'active' && dashboard.stats.walletDepositBalance >= 300 && (() => {
+                    const affordablePlans = [...plans]
+                      .filter((p) => p.price_pkr <= dashboard.stats.walletDepositBalance)
+                      .sort((a, b) => b.price_pkr - a.price_pkr);
+                    const topPlan = affordablePlans[0];
+                    return (
+                      <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="text-sm text-emerald-900">
+                          <strong className="font-semibold">Deposit Approved ({formatPKR(dashboard.stats.walletDepositBalance)}):</strong>{' '}
+                          {topPlan
+                            ? `Tap to activate ${topPlan.name} (${topPlan.daily_task_limit} daily tasks × ${formatPKR(topPlan.task_reward_pkr)}) or pick any plan.`
+                            : 'Tap Activate Starter Plan to unlock tasks now, or open Membership Plans.'}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {topPlan ? (
+                            <button
+                              type="button"
+                              disabled={activatingStarter}
+                              onClick={async () => {
+                                setError(null);
+                                setActivatingStarter(true);
+                                try {
+                                  await api.subscribePlan(topPlan.id);
+                                  await loadAll();
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Could not activate plan.');
+                                } finally {
+                                  setActivatingStarter(false);
+                                }
+                              }}
+                              className="rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-60 cursor-pointer"
+                            >
+                              {activatingStarter
+                                ? 'Activating...'
+                                : `Activate ${topPlan.name} (${formatPKR(topPlan.price_pkr)})`}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={activatingStarter}
+                              onClick={handleQuickActivateStarter}
+                              className="rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-60 cursor-pointer"
+                            >
+                              {activatingStarter ? 'Activating...' : 'Activate Starter Plan (Rs. 300)'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => selectTab('plans')}
+                            className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+                          >
+                            All 4 Plans
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          disabled={activatingStarter}
-                          onClick={handleQuickActivateStarter}
-                          className="rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-60 cursor-pointer"
-                        >
-                          {activatingStarter ? 'Activating...' : 'Activate Starter Plan (Rs. 300)'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectTab('plans')}
-                          className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
-                        >
-                          View Plans
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Quick Payment Methods Bar */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -402,7 +439,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                       <div>
                         <p className="text-xs font-semibold text-[#16A34A]">Deposit Methods</p>
                         <p className="mt-0.5 text-sm font-bold text-[#0B1F3A]">EasyPaisa &amp; JazzCash</p>
-                        <p className="text-xs text-slate-500">Top up for Starter or Premium plan</p>
+                        <p className="text-xs text-slate-500">Top up for Rs. 300, 700, 1,400 or 2,200 plan</p>
                       </div>
                       <button
                         type="button"
@@ -445,7 +482,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                         type="button"
                         onClick={async () => {
                           try {
-                            const link = `${window.location.origin}/?ref=${dashboard.user.unique_id}`;
+                            const link = buildReferralLink(dashboard.user.unique_id, dashboard.referralBaseUrl);
                             await navigator.clipboard.writeText(link);
                             setCopiedQuickRef(true);
                             window.setTimeout(() => setCopiedQuickRef(false), 2500);
@@ -512,8 +549,10 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                     <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-[#0B1F3A] p-6 text-white lg:col-span-4">
                       <div>
                         <p className="text-xs font-medium text-slate-300">Membership &amp; Wallet</p>
-                        <h2 className="mt-1 font-display text-xl font-bold capitalize">
-                          {dashboard.user.plan_id ? `${dashboard.user.plan_id} Plan` : 'No Plan Active'}
+                        <h2 className="mt-1 font-display text-xl font-bold">
+                          {dashboard.user.plan_id
+                            ? plans.find((p) => p.id === dashboard.user.plan_id)?.name || getPlanDefaultMeta(dashboard.user.plan_id).name
+                            : 'No Plan Active'}
                         </h2>
                         <p className="mt-1 text-xs text-slate-300">
                           Subscription status: <span className="font-semibold text-[#22C55E] capitalize">{dashboard.user.plan_status}</span>
@@ -660,7 +699,9 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
               {activeTab === 'tasks' && (
                 <TasksView
                   user={dashboard.user}
+                  plans={plans}
                   tasks={tasks}
+                  submissions={submissions}
                   onRefresh={loadAll}
                   onGoToPlans={() => selectTab('plans')}
                 />
@@ -696,6 +737,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                   user={dashboard.user}
                   referrals={dashboard.referrals}
                   totalReferralBonus={dashboard.stats.totalReferralBonus}
+                  referralBaseUrl={dashboard.referralBaseUrl}
                 />
               )}
 

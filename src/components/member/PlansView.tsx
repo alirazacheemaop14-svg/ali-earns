@@ -103,7 +103,7 @@ export function PlansView({ user, plans, onUpdated, onGoToDeposits }: PlansViewP
           <p className="text-xs font-medium text-slate-500">Current Subscription</p>
           <div className="mt-1 flex items-center gap-3">
             <span className="font-display text-lg font-bold text-[#0B1F3A]">
-              {user.plan_id === 'premium' ? 'Premium Plan' : user.plan_id === 'starter' ? 'Starter Plan' : 'No Active Plan'}
+              {plans.find((p) => p.id === user.plan_id)?.name || 'No Active Plan'}
             </span>
             <StatusText status={user.plan_status === 'none' ? 'inactive' : user.plan_status} />
           </div>
@@ -124,11 +124,13 @@ export function PlansView({ user, plans, onUpdated, onGoToDeposits }: PlansViewP
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {plans.map((plan) => {
           const isCurrent = user.plan_status === 'active' && user.plan_id === plan.id;
           const isPremium = plan.id === 'premium';
           const canAfford = user.wallet_deposit_balance >= plan.price_pkr;
+          const dailyLimit = plan.daily_task_limit || 1;
+          const rewardPerTask = plan.task_reward_pkr || 50;
 
           return (
             <div
@@ -146,6 +148,21 @@ export function PlansView({ user, plans, onUpdated, onGoToDeposits }: PlansViewP
                   <div className="text-right">
                     <p className="font-mono text-2xl font-bold tabular-nums">{formatPKR(plan.price_pkr)}</p>
                     <p className={`text-xs ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>{plan.billing_cycle}</p>
+                  </div>
+                </div>
+
+                <div className={`mt-4 grid grid-cols-3 gap-2 rounded-lg p-3 text-center ${isPremium ? 'bg-white/10' : 'bg-emerald-50/80 border border-emerald-200'}`}>
+                  <div>
+                    <p className={`text-[10px] ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>Daily Tasks</p>
+                    <p className={`font-mono text-sm font-bold ${isPremium ? 'text-white' : 'text-[#0B1F3A]'}`}>{dailyLimit}/day</p>
+                  </div>
+                  <div>
+                    <p className={`text-[10px] ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>Per Task</p>
+                    <p className={`font-mono text-sm font-bold ${isPremium ? 'text-[#22C55E]' : 'text-[#16A34A]'}`}>{formatPKR(rewardPerTask)}</p>
+                  </div>
+                  <div>
+                    <p className={`text-[10px] ${isPremium ? 'text-slate-300' : 'text-slate-500'}`}>Daily Total</p>
+                    <p className={`font-mono text-sm font-bold ${isPremium ? 'text-white' : 'text-[#0B1F3A]'}`}>{formatPKR(dailyLimit * rewardPerTask)}</p>
                   </div>
                 </div>
 

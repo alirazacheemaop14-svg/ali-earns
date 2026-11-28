@@ -3,19 +3,24 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Briefcase,
+  Check,
   ClipboardCheck,
+  Copy,
   CreditCard,
+  Globe,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   Pencil,
   Plus,
+  Share2,
   Trash2,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, buildReferralLink, getPlanDefaultMeta } from '../lib/api';
 import { formatDateOnly, formatDateTime, formatPKR } from '../lib/format';
 import type {
   AdminOverviewPayload,
@@ -30,7 +35,7 @@ import type {
 import { BrandLogo } from './BrandLogo';
 import { StatusText } from './member/StatusText';
 
-type AdminTab = 'overview' | 'submissions' | 'deposits' | 'withdrawals' | 'payments' | 'tasks' | 'members' | 'plans';
+type AdminTab = 'overview' | 'submissions' | 'deposits' | 'withdrawals' | 'payments' | 'tasks' | 'members' | 'referrals' | 'plans';
 
 const CATEGORIES: TaskCategory[] = [
   'Data Entry',
@@ -82,6 +87,8 @@ export function AdminPortal({
   const [planName, setPlanName] = useState('');
   const [planTagline, setPlanTagline] = useState('');
   const [planPrice, setPlanPrice] = useState('');
+  const [planDailyLimit, setPlanDailyLimit] = useState('1');
+  const [planTaskReward, setPlanTaskReward] = useState('50');
   const [planBenefits, setPlanBenefits] = useState('');
   const [planTerms, setPlanTerms] = useState('');
 
@@ -109,11 +116,18 @@ export function AdminPortal({
   const [editWdrHolder, setEditWdrHolder] = useState('');
   const [editWdrNumber, setEditWdrNumber] = useState('');
 
+  // Custom Referral Website Link state
+  const [customSiteUrl, setCustomSiteUrl] = useState('');
+  const [savingSiteUrl, setSavingSiteUrl] = useState(false);
+  const [copiedAdminLink, setCopiedAdminLink] = useState(false);
+  const [copiedAdminCode, setCopiedAdminCode] = useState(false);
+
   const loadOverview = useCallback(async () => {
     setError(null);
     try {
       const res = await api.getAdminOverview();
       setData(res);
+      setCustomSiteUrl(res.referralBaseUrl || '');
       if (res.paymentMethods) {
         const nextForms = { ...pmForms };
         for (const pm of res.paymentMethods) {
@@ -158,7 +172,8 @@ export function AdminPortal({
     try {
       const res = await api.reviewDeposit(id, decision, notes[`dep-${id}`] || '');
       if (decision === 'approved' && res.autoActivatedPlan) {
-        setFeedback(`Deposit approved & ${res.autoActivatedPlan === 'premium' ? 'Premium' : 'Starter'} Plan activated for member.`);
+        const meta = getPlanDefaultMeta(res.autoActivatedPlan);
+        setFeedback(`Deposit approved & ${meta.name} activated for member.`);
       } else {
         setFeedback(`Deposit request ${decision}.`);
       }
@@ -225,10 +240,10 @@ export function AdminPortal({
     setFeedback(null);
     try {
       const res = await api.replaceWithSimpleDailyTasks();
-      setFeedback(`Loaded ${res.count} Simple Daily Tasks (Rs. 50 Starter / Rs. 150-200 Premium).`);
+      setFeedback(`Loaded 4 Plans & ${res.count} Daily Box Tasks (1×Rs. 50, 3×Rs. 75, 5×Rs. 100, 7×Rs. 150).`);
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load simple daily tasks.');
+      setError(err instanceof Error ? err.message : 'Failed to load 4-plan daily tasks.');
     }
   }
 
@@ -299,6 +314,8 @@ export function AdminPortal({
     setPlanName(p.name);
     setPlanTagline(p.tagline);
     setPlanPrice(String(p.price_pkr));
+    setPlanDailyLimit(String(p.daily_task_limit || getPlanDefaultMeta(p.id).daily_task_limit));
+    setPlanTaskReward(String(p.task_reward_pkr || getPlanDefaultMeta(p.id).task_reward_pkr));
     setPlanBenefits(p.benefits.join('\n'));
     setPlanTerms(p.cancellation_terms);
   }
@@ -313,6 +330,8 @@ export function AdminPortal({
         name: planName,
         tagline: planTagline,
         pricePkr: Number(planPrice),
+        dailyTaskLimit: Number(planDailyLimit),
+        taskRewardPkr: Number(planTaskReward),
         benefits: planBenefits.split('\n').map((s) => s.trim()).filter(Boolean),
         cancellationTerms: planTerms,
       });
@@ -366,6 +385,28 @@ export function AdminPortal({
     }
   }
 
+  async function handleSaveSiteUrl(e: React.FormEvent, overrideUrl?: string) {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    setSavingSiteUrl(true);
+    try {
+      const targetUrl = overrideUrl !== undefined ? overrideUrl : customSiteUrl;
+      const res = await api.updateReferralBaseUrl(targetUrl);
+      setCustomSiteUrl(res.referralBaseUrl);
+      setFeedback(
+        res.referralBaseUrl
+          ? `Referral website link saved (${res.referralBaseUrl}). All referral links now use this URL.`
+          : 'Referral links reset to use the current active website domain automatically.'
+      );
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save referral website link.');
+    } finally {
+      setSavingSiteUrl(false);
+    }
+  }
+
   const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; count?: number }> = [
     { id: 'overview', label: 'Platform Stats', icon: LayoutDashboard },
     { id: 'submissions', label: 'Work Reviews', icon: ClipboardCheck, count: data?.stats.pendingWorkCount },
@@ -374,6 +415,7 @@ export function AdminPortal({
     { id: 'payments', label: 'Payment Numbers', icon: Wallet },
     { id: 'tasks', label: 'Manage Tasks', icon: Briefcase },
     { id: 'members', label: 'Members', icon: Users },
+    { id: 'referrals', label: 'Referrals & Link', icon: Share2 },
     { id: 'plans', label: 'Plans & Ledger', icon: CreditCard },
   ];
 
@@ -741,7 +783,7 @@ export function AdminPortal({
                                   onClick={() => handleReviewDeposit(d.id, 'approved')}
                                   className="rounded-lg bg-[#16A34A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#15803D] cursor-pointer"
                                 >
-                                  {d.purpose === 'plan_starter' || d.purpose === 'plan_premium'
+                                  {d.purpose.startsWith('plan_')
                                     ? 'Approve & Activate Plan'
                                     : 'Approve Deposit'}
                                 </button>
@@ -979,7 +1021,7 @@ export function AdminPortal({
                         onClick={handleLoadSimpleDailyTasks}
                         className="rounded-lg border border-[#16A34A] bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#16A34A] hover:bg-emerald-100 cursor-pointer"
                       >
-                        Load Simple Rs. 50 Daily Tasks
+                        Load 4-Plan Daily Tasks (1/3/5/7)
                       </button>
                       <button
                         type="button"
@@ -999,7 +1041,7 @@ export function AdminPortal({
                           <tr>
                             <th className="px-4 py-3">Task</th>
                             <th className="px-4 py-3">Category</th>
-                            <th className="px-4 py-3">Tier</th>
+                            <th className="px-4 py-3">Plan Box</th>
                             <th className="px-4 py-3">Deadline</th>
                             <th className="px-4 py-3">Status</th>
                             <th className="px-4 py-3 text-right">Reward</th>
@@ -1011,7 +1053,7 @@ export function AdminPortal({
                             <tr key={t.id} className="hover:bg-slate-50/70">
                               <td className="px-4 py-3 font-semibold text-[#0B1F3A]">{t.title}</td>
                               <td className="px-4 py-3 text-slate-600">{t.category}</td>
-                              <td className="px-4 py-3 capitalize text-slate-600">{t.required_plan}</td>
+                              <td className="px-4 py-3 text-slate-600">{getPlanDefaultMeta(t.required_plan).name}</td>
                               <td className="px-4 py-3 font-mono text-slate-500 tabular-nums">{formatDateOnly(t.deadline)}</td>
                               <td className="px-4 py-3"><StatusText status={t.status} /></td>
                               <td className="px-4 py-3 text-right font-mono font-bold text-[#16A34A] tabular-nums">{formatPKR(t.reward_pkr)}</td>
@@ -1084,24 +1126,23 @@ export function AdminPortal({
                               <td className="px-4 py-3 text-right">
                                 {u.role !== 'admin' && (
                                   <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                    {u.plan_status !== 'active' && u.wallet_deposit_balance >= 300 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleActivateMemberPlan(u, 'starter')}
-                                        className="rounded-lg bg-[#16A34A] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#15803D] cursor-pointer"
-                                      >
-                                        Activate Starter
-                                      </button>
-                                    )}
-                                    {u.plan_status !== 'active' && u.wallet_deposit_balance >= 2000 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleActivateMemberPlan(u, 'premium')}
-                                        className="rounded-lg bg-[#0B1F3A] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#122c50] cursor-pointer"
-                                      >
-                                        Activate Premium
-                                      </button>
-                                    )}
+                                    {u.plan_status !== 'active' &&
+                                      data.plans
+                                        .filter((p) => u.wallet_deposit_balance >= p.price_pkr)
+                                        .map((p) => (
+                                          <button
+                                            key={p.id}
+                                            type="button"
+                                            onClick={() => handleActivateMemberPlan(u, p.id)}
+                                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white cursor-pointer ${
+                                              p.id === 'premium'
+                                                ? 'bg-[#0B1F3A] hover:bg-[#122c50]'
+                                                : 'bg-[#16A34A] hover:bg-[#15803D]'
+                                            }`}
+                                          >
+                                            Activate {p.name.replace(' Plan', '')}
+                                          </button>
+                                        ))}
                                     <button
                                       type="button"
                                       onClick={() => handleToggleUserStatus(u)}
@@ -1125,6 +1166,195 @@ export function AdminPortal({
                 </div>
               )}
 
+              {tab === 'referrals' && (() => {
+                const adminLink = buildReferralLink(user.unique_id, data.referralBaseUrl);
+                const myReferrals = data.referrals.filter((r) => r.referrer_uid === user.uid);
+                const myRewarded = myReferrals.filter((r) => r.status === 'rewarded').length;
+                const totalRewardedAll = data.referrals.filter((r) => r.status === 'rewarded').length;
+                const whatsappHref = `https://wa.me/?text=${encodeURIComponent(
+                  `Join Ali Earns Pakistan using my referral link (${user.unique_id}) and activate a plan:\n${adminLink}`
+                )}`;
+
+                return (
+                  <div className="space-y-6">
+                    <div>
+                      <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
+                        Referrals &amp; Custom Referral Link
+                      </h1>
+                      <p className="mt-1 text-sm text-slate-600">
+                        Copy your own admin referral link (Rs. 200 per active friend) and set your custom website domain for all referral links.
+                      </p>
+                    </div>
+
+                    {/* Admin Personal Referral Link */}
+                    <div className="rounded-xl border border-slate-200 bg-[#0B1F3A] p-6 text-white">
+                      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                        <div className="lg:col-span-8 space-y-3">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-[#22C55E]">
+                            My Personal Admin Referral Link
+                          </p>
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <input
+                              type="text"
+                              readOnly
+                              value={adminLink}
+                              onClick={(e) => (e.target as HTMLInputElement).select()}
+                              aria-label="Admin referral link"
+                              className="flex-1 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2.5 font-mono text-xs text-white focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(adminLink);
+                                  setCopiedAdminLink(true);
+                                  window.setTimeout(() => setCopiedAdminLink(false), 2500);
+                                } catch {
+                                  // Ignore clipboard errors
+                                }
+                              }}
+                              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#16A34A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#15803D] whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              {copiedAdminLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                              {copiedAdminLink ? 'Link Copied!' : 'Copy My Link'}
+                            </button>
+                            <a
+                              href={whatsappHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap shrink-0"
+                            >
+                              <MessageCircle className="h-4 w-4 text-[#22C55E]" />
+                              WhatsApp
+                            </a>
+                          </div>
+                          <p className="text-xs text-slate-300">
+                            Your active referrals: <strong className="text-white">{myRewarded}</strong> ({formatPKR(myRewarded * 200)} earned) · Total platform rewarded referrals: <strong className="text-white">{totalRewardedAll}</strong>
+                          </p>
+                        </div>
+
+                        <div className="lg:col-span-4 flex flex-col justify-between rounded-xl border border-white/15 bg-white/5 p-4">
+                          <div>
+                            <p className="text-xs text-slate-300">Your Referral Code</p>
+                            <p className="mt-1 font-mono text-2xl font-bold text-white">{user.unique_id}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(user.unique_id);
+                                setCopiedAdminCode(true);
+                                window.setTimeout(() => setCopiedAdminCode(false), 2500);
+                              } catch {
+                                // Ignore clipboard errors
+                              }
+                            }}
+                            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
+                          >
+                            {copiedAdminCode ? <Check className="h-3.5 w-3.5 text-[#22C55E]" /> : <Copy className="h-3.5 w-3.5" />}
+                            {copiedAdminCode ? 'Code Copied!' : 'Copy Code'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Custom Website Base Link Form */}
+                    <form
+                      onSubmit={(e) => handleSaveSiteUrl(e)}
+                      className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="rounded-lg bg-emerald-50 p-2 text-[#16A34A]">
+                          <Globe className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <h2 className="font-display text-base font-bold text-[#0B1F3A]">
+                            Custom Website Link for Referral URLs
+                          </h2>
+                          <p className="mt-1 text-xs text-slate-600">
+                            Paste your Vercel or custom website URL (for example <span className="font-mono text-[#0B1F3A]">https://ali-earns.vercel.app</span>) so every referral link generated in the app uses your chosen website domain. Leave empty to use the active browser domain automatically.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="url"
+                          value={customSiteUrl}
+                          onChange={(e) => setCustomSiteUrl(e.target.value)}
+                          placeholder="https://your-app.vercel.app"
+                          className="flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-xs focus:border-[#0B1F3A] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingSiteUrl}
+                          className="rounded-lg bg-[#0B1F3A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#122c50] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                        >
+                          {savingSiteUrl ? 'Saving...' : 'Save Website Link'}
+                        </button>
+                        {data.referralBaseUrl && (
+                          <button
+                            type="button"
+                            disabled={savingSiteUrl}
+                            onClick={(e) => handleSaveSiteUrl(e, '')}
+                            className="rounded-lg border border-slate-300 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                          >
+                            Reset to Auto
+                          </button>
+                        )}
+                      </div>
+                    </form>
+
+                    {/* All Platform Referrals */}
+                    <div className="rounded-xl border border-slate-200 bg-white p-6">
+                      <h2 className="font-display text-base font-bold text-[#0B1F3A] mb-4">
+                        All Platform Referrals ({data.referrals.length})
+                      </h2>
+                      {data.referrals.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-slate-500">No referral signups recorded yet.</p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="border-b border-slate-200 text-slate-500">
+                              <tr>
+                                <th className="py-2.5 pr-3">New Member</th>
+                                <th className="py-2.5 pr-3">Invited By Code</th>
+                                <th className="py-2.5 pr-3">Joined</th>
+                                <th className="py-2.5 pr-3">Plan</th>
+                                <th className="py-2.5 pr-3">Status</th>
+                                <th className="py-2.5 text-right">Bonus</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {data.referrals.map((r) => (
+                                <tr key={r.id} className="hover:bg-slate-50/70">
+                                  <td className="py-3 pr-3 font-medium text-[#0B1F3A]">
+                                    {r.referred_name} ({r.referred_unique_id})
+                                  </td>
+                                  <td className="py-3 pr-3 font-mono text-slate-600">{r.referrer_code}</td>
+                                  <td className="py-3 pr-3 text-slate-500 whitespace-nowrap">{formatDateTime(r.created_at)}</td>
+                                  <td className="py-3 pr-3 capitalize text-slate-600">{r.plan_id || 'Pending'}</td>
+                                  <td className="py-3 pr-3">
+                                    {r.status === 'rewarded' ? (
+                                      <span className="font-semibold text-[#16A34A]">Rs. {r.bonus_pkr} Credited</span>
+                                    ) : (
+                                      <span className="font-semibold text-amber-700">Pending Plan</span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 text-right font-mono font-bold tabular-nums text-[#0B1F3A]">
+                                    {r.status === 'rewarded' ? formatPKR(r.bonus_pkr) : 'Rs. 0'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {tab === 'plans' && (
                 <div className="space-y-6">
                   <div>
@@ -1133,27 +1363,45 @@ export function AdminPortal({
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {data.plans.map((p) => (
-                      <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-5">
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <h2 className="font-display text-lg font-bold text-[#0B1F3A]">{p.name}</h2>
-                            <p className="text-xs text-slate-500">{p.tagline}</p>
+                    {data.plans.map((p) => {
+                      const dailyLimit = p.daily_task_limit || getPlanDefaultMeta(p.id).daily_task_limit;
+                      const taskReward = p.task_reward_pkr || getPlanDefaultMeta(p.id).task_reward_pkr;
+                      return (
+                        <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-5">
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <h2 className="font-display text-lg font-bold text-[#0B1F3A]">{p.name}</h2>
+                              <p className="text-xs text-slate-500">{p.tagline}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-mono text-lg font-bold text-[#16A34A] tabular-nums">{formatPKR(p.price_pkr)}</p>
+                              <button
+                                type="button"
+                                onClick={() => openEditPlan(p)}
+                                className="mt-1 text-xs font-semibold text-[#0B1F3A] underline cursor-pointer"
+                              >
+                                Edit Plan
+                              </button>
+                            </div>
                           </div>
-                          <div className="text-right">
-                            <p className="font-mono text-lg font-bold text-[#16A34A] tabular-nums">{formatPKR(p.price_pkr)}</p>
-                            <button
-                              type="button"
-                              onClick={() => openEditPlan(p)}
-                              className="mt-1 text-xs font-semibold text-[#0B1F3A] underline cursor-pointer"
-                            >
-                              Edit Plan
-                            </button>
+                          <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2.5 text-center text-xs">
+                            <div>
+                              <p className="text-[11px] text-slate-500">Daily Tasks</p>
+                              <p className="font-mono font-bold text-[#0B1F3A]">{dailyLimit} / day</p>
+                            </div>
+                            <div>
+                              <p className="text-[11px] text-slate-500">Per Task</p>
+                              <p className="font-mono font-bold text-[#16A34A]">{formatPKR(taskReward)}</p>
+                            </div>
+                            <div>
+                              <p className="text-[11px] text-slate-500">Daily Max</p>
+                              <p className="font-mono font-bold text-[#0B1F3A]">{formatPKR(dailyLimit * taskReward)}</p>
+                            </div>
                           </div>
+                          <p className="mt-3 text-xs text-slate-600">{p.cancellation_terms}</p>
                         </div>
-                        <p className="mt-3 text-xs text-slate-600">{p.cancellation_terms}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <div className="rounded-xl border border-slate-200 bg-white p-6">
@@ -1248,14 +1496,16 @@ export function AdminPortal({
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Required Tier</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Required Plan Box</label>
                 <select
                   value={taskPlan}
                   onChange={(e) => setTaskPlan(e.target.value as PlanId)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
-                  <option value="starter">Starter</option>
-                  <option value="premium">Premium</option>
+                  <option value="starter">Starter (Rs. 300 · Rs. 50/task)</option>
+                  <option value="silver">Silver (Rs. 700 · Rs. 75/task)</option>
+                  <option value="gold">Gold (Rs. 1,400 · Rs. 100/task)</option>
+                  <option value="premium">Premium (Rs. 2,200 · Rs. 150/task)</option>
                 </select>
               </div>
               <div>
@@ -1332,6 +1582,32 @@ export function AdminPortal({
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Price (PKR)</label>
                 <input type="number" min={50} required value={planPrice} onChange={(e) => setPlanPrice(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Daily Task Limit</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  required
+                  value={planDailyLimit}
+                  onChange={(e) => setPlanDailyLimit(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Reward Per Task (PKR)</label>
+                <input
+                  type="number"
+                  min={20}
+                  max={50000}
+                  required
+                  value={planTaskReward}
+                  onChange={(e) => setPlanTaskReward(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                />
               </div>
             </div>
             <div>

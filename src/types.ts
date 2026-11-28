@@ -1,6 +1,6 @@
 export type UserRole = 'member' | 'admin';
 export type UserStatus = 'active' | 'suspended';
-export type PlanId = 'starter' | 'premium';
+export type PlanId = 'starter' | 'silver' | 'gold' | 'premium';
 export type PlanStatus = 'none' | 'active' | 'cancelled';
 
 export interface User {
@@ -26,6 +26,8 @@ export interface MembershipPlan {
   name: string;
   tagline: string;
   price_pkr: number;
+  daily_task_limit: number;
+  task_reward_pkr: number;
   billing_cycle: string;
   benefits: string[];
   cancellation_terms: string;
@@ -181,6 +183,7 @@ export interface DashboardPayload {
   deposits: DepositRequest[];
   withdrawals: WithdrawalRequest[];
   referrals: ReferralRecord[];
+  referralBaseUrl: string;
 }
 
 export interface PaymentMethodSetting {
@@ -213,4 +216,6 @@ export interface AdminOverviewPayload {
   transactions: WalletTransaction[];
   plans: MembershipPlan[];
   paymentMethods: PaymentMethodSetting[];
+  referrals: ReferralRecord[];
+  referralBaseUrl: string;
 }

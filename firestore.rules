@@ -75,7 +75,7 @@ service cloud.firestore {
         data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
         data.role in ['member', 'admin'] &&
         data.status in ['active', 'suspended'] &&
-        (!('plan_id' in data) || data.plan_id == null || data.plan_id in ['starter', 'premium']) &&
+        (!('plan_id' in data) || data.plan_id == null || data.plan_id in ['starter', 'silver', 'gold', 'premium']) &&
         data.plan_status in ['none', 'active', 'cancelled'] &&
         (!('plan_subscribed_at' in data) || data.plan_subscribed_at == null || data.plan_subscribed_at is timestamp) &&
         data.wallet_deposit_balance is number && data.wallet_deposit_balance >= 0 &&
@@ -95,17 +95,19 @@ service cloud.firestore {
 
     function isValidPlan(data) {
       return data.keys().hasAll([
-          'id', 'name', 'tagline', 'price_pkr', 'billing_cycle',
-          'benefits', 'cancellation_terms', 'is_active', 'updated_at'
+          'id', 'name', 'tagline', 'price_pkr', 'daily_task_limit', 'task_reward_pkr',
+          'billing_cycle', 'benefits', 'cancellation_terms', 'is_active', 'updated_at'
         ]) &&
         data.keys().hasOnly([
-          'id', 'name', 'tagline', 'price_pkr', 'billing_cycle',
-          'benefits', 'cancellation_terms', 'is_active', 'updated_at'
+          'id', 'name', 'tagline', 'price_pkr', 'daily_task_limit', 'task_reward_pkr',
+          'billing_cycle', 'benefits', 'cancellation_terms', 'is_active', 'updated_at'
         ]) &&
-        data.id in ['starter', 'premium'] &&
+        data.id in ['starter', 'silver', 'gold', 'premium'] &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
         data.tagline is string && data.tagline.size() >= 5 && data.tagline.size() <= 200 &&
         data.price_pkr is number && data.price_pkr >= 50 && data.price_pkr <= 100000 &&
+        data.daily_task_limit is number && data.daily_task_limit >= 1 && data.daily_task_limit <= 50 &&
+        data.task_reward_pkr is number && data.task_reward_pkr >= 20 && data.task_reward_pkr <= 50000 &&
         data.billing_cycle is string && data.billing_cycle.size() >= 3 && data.billing_cycle.size() <= 60 &&
         data.benefits is list && data.benefits.size() >= 1 && data.benefits.size() <= 12 &&
         data.benefits[0] is string && data.benefits[0].size() <= 300 &&
@@ -133,6 +135,16 @@ service cloud.firestore {
         data.updated_at is timestamp;
     }
 
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll(['id', 'referral_base_url', 'updated_at']) &&
+        data.keys().hasOnly(['id', 'referral_base_url', 'updated_at']) &&
+        data.id == 'public' &&
+        data.referral_base_url is string &&
+        data.referral_base_url.size() <= 200 &&
+        (data.referral_base_url == '' || data.referral_base_url.matches('^https?://[a-zA-Z0-9._:/\\-]+$')) &&
+        data.updated_at is timestamp;
+    }
+
     function isValidTask(data) {
       return data.keys().hasAll([
           'title', 'category', 'description', 'instructions',
@@ -151,7 +163,7 @@ service cloud.firestore {
         data.instructions is list && data.instructions.size() >= 1 && data.instructions.size() <= 15 &&
         data.instructions[0] is string && data.instructions[0].size() <= 400 &&
         data.reward_pkr is number && data.reward_pkr >= 20 && data.reward_pkr <= 50000 &&
-        data.required_plan in ['starter', 'premium'] &&
+        data.required_plan in ['starter', 'silver', 'gold', 'premium'] &&
         data.deadline is string && data.deadline.size() >= 8 && data.deadline.size() <= 20 &&
         data.status in ['open', 'closed'] &&
         data.created_at is timestamp;
@@ -294,7 +306,7 @@ service cloud.firestore {
         isValidReferralCode(data.referrer_code) &&
         data.bonus_pkr is number && data.bonus_pkr == 200 &&
         data.status in ['registered', 'rewarded'] &&
-        (!('plan_id' in data) || data.plan_id == null || data.plan_id in ['starter', 'premium']) &&
+        (!('plan_id' in data) || data.plan_id == null || data.plan_id in ['starter', 'silver', 'gold', 'premium']) &&
         data.created_at is timestamp &&
         (!('rewarded_at' in data) || data.rewarded_at == null || data.rewarded_at is timestamp);
     }
@@ -360,7 +372,7 @@ service cloud.firestore {
         incoming().created_at == existing().created_at &&
         existing().status == 'registered' &&
         incoming().status == 'rewarded' &&
-        incoming().plan_id in ['starter', 'premium'] &&
+        incoming().plan_id in ['starter', 'silver', 'gold', 'premium'] &&
         incoming().rewarded_at == request.time &&
         (
           (
@@ -410,7 +422,7 @@ service cloud.firestore {
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'plan_id', 'plan_status', 'plan_subscribed_at', 'wallet_deposit_balance'
                 ]) &&
-                incoming().plan_id in ['starter', 'premium'] &&
+                incoming().plan_id in ['starter', 'silver', 'gold', 'premium'] &&
                 incoming().plan_status == 'active' &&
                 incoming().plan_subscribed_at == request.time &&
                 exists(/databases/$(database)/documents/plans/$(incoming().plan_id)) &&
@@ -475,7 +487,7 @@ service cloud.firestore {
       allow list: if true;
       allow create, update: if isValidId(planId) && isAdmin() &&
         isValidPlan(incoming()) && incoming().id == planId && incoming().updated_at == request.time;
-      allow delete: if false;
+      allow delete: if isValidId(planId) && isAdmin();
     }
 
     // Public EasyPaisa & JazzCash Receiving Settings (Admin Writable)
@@ -484,6 +496,15 @@ service cloud.firestore {
       allow list: if true;
       allow create, update: if isValidId(methodId) && isAdmin() &&
         isValidPaymentMethodSetting(incoming()) && incoming().id == methodId && incoming().updated_at == request.time;
+      allow delete: if false;
+    }
+
+    // Public Platform Settings (Referral Base URL, Admin Writable)
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId) && settingId == 'public' && isAdmin() &&
+        isValidPlatformSettings(incoming()) && incoming().id == settingId && incoming().updated_at == request.time;
       allow delete: if false;
     }
 
@@ -496,7 +517,7 @@ service cloud.firestore {
       allow delete: if isValidId(taskId) && isAdmin();
     }
 
-    // Task Submissions (Owner + Admin Read, Member Create, Admin Review)
+    // Task Submissions (Owner + Admin Read, Member Create within Exact Active Plan Box, Admin Review)
     match /task_submissions/{submissionId} {
       allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
@@ -512,10 +533,8 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active' &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan_status == 'active' &&
-        (
-          get(/databases/$(database)/documents/tasks/$(incoming().task_id)).data.required_plan == 'starter' ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan_id == 'premium'
-        );
+        get(/databases/$(database)/documents/tasks/$(incoming().task_id)).data.required_plan ==
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan_id;
 
       allow update: if isValidId(submissionId) && isAdmin() &&
         isValidSubmission(incoming()) &&
