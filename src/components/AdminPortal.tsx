@@ -156,8 +156,12 @@ export function AdminPortal({
     setError(null);
     setFeedback(null);
     try {
-      await api.reviewDeposit(id, decision, notes[`dep-${id}`] || '');
-      setFeedback(`Deposit request ${decision}.`);
+      const res = await api.reviewDeposit(id, decision, notes[`dep-${id}`] || '');
+      if (decision === 'approved' && res.autoActivatedPlan) {
+        setFeedback(`Deposit approved & ${res.autoActivatedPlan === 'premium' ? 'Premium' : 'Starter'} Plan activated for member.`);
+      } else {
+        setFeedback(`Deposit request ${decision}.`);
+      }
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Action failed.');
@@ -186,6 +190,18 @@ export function AdminPortal({
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update member status.');
+    }
+  }
+
+  async function handleActivateMemberPlan(target: User, planId: PlanId) {
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await api.adminActivateMemberPlan(target.id, planId);
+      setFeedback(`${target.name} (${target.unique_id}): ${res.message}`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to activate member plan.');
     }
   }
 
@@ -713,7 +729,9 @@ export function AdminPortal({
                                   onClick={() => handleReviewDeposit(d.id, 'approved')}
                                   className="rounded-lg bg-[#16A34A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#15803D] cursor-pointer"
                                 >
-                                  Approve Deposit
+                                  {d.purpose === 'plan_starter' || d.purpose === 'plan_premium'
+                                    ? 'Approve & Activate Plan'
+                                    : 'Approve Deposit'}
                                 </button>
                                 <button
                                   type="button"
@@ -1032,8 +1050,11 @@ export function AdminPortal({
                                 <p>{u.email}</p>
                                 <p className="font-mono text-[11px] text-slate-500">{u.phone}</p>
                               </td>
-                              <td className="px-4 py-3 capitalize text-slate-600">
-                                {u.plan_id ? `${u.plan_id} (${u.plan_status})` : 'None'}
+                              <td className="px-4 py-3 text-slate-600">
+                                <p className="capitalize">{u.plan_id ? `${u.plan_id} (${u.plan_status})` : 'None'}</p>
+                                <p className="font-mono text-[11px] text-slate-500">
+                                  Deposit Bal: {formatPKR(u.wallet_deposit_balance)}
+                                </p>
                               </td>
                               <td className="px-4 py-3"><StatusText status={u.status} /></td>
                               <td className="px-4 py-3 text-right font-mono font-semibold text-[#16A34A] tabular-nums">
@@ -1041,17 +1062,37 @@ export function AdminPortal({
                               </td>
                               <td className="px-4 py-3 text-right">
                                 {u.role !== 'admin' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleUserStatus(u)}
-                                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
-                                      u.status === 'active'
-                                        ? 'border border-red-200 text-red-700 hover:bg-red-50'
-                                        : 'bg-[#16A34A] text-white hover:bg-[#15803D]'
-                                    }`}
-                                  >
-                                    {u.status === 'active' ? 'Suspend' : 'Reactivate'}
-                                  </button>
+                                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    {u.plan_status !== 'active' && u.wallet_deposit_balance >= 300 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleActivateMemberPlan(u, 'starter')}
+                                        className="rounded-lg bg-[#16A34A] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#15803D] cursor-pointer"
+                                      >
+                                        Activate Starter
+                                      </button>
+                                    )}
+                                    {u.plan_status !== 'active' && u.wallet_deposit_balance >= 2000 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleActivateMemberPlan(u, 'premium')}
+                                        className="rounded-lg bg-[#0B1F3A] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#122c50] cursor-pointer"
+                                      >
+                                        Activate Premium
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleUserStatus(u)}
+                                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                                        u.status === 'active'
+                                          ? 'border border-red-200 text-red-700 hover:bg-red-50'
+                                          : 'bg-[#16A34A] text-white hover:bg-[#15803D]'
+                                      }`}
+                                    >
+                                      {u.status === 'active' ? 'Suspend' : 'Reactivate'}
+                                    </button>
+                                  </div>
                                 )}
                               </td>
                             </tr>

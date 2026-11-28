@@ -1694,7 +1694,8 @@ export const api = {
     }
   },
 
-  async reviewDeposit(id: string, decision: 'approved' | 'rejected', adminNote: string): Promise<{ ok: boolean }> {
+  async reviewDeposit(id: string, decision: 'approved' | 'rejected', adminNote: string): Promise<{ ok: boolean; autoActivatedPlan?: PlanId | null }> {
+    let autoActivatedPlan: PlanId | null = null;
     try {
       await runTransaction(db, async (tx) => {
         const depRef = doc(db, 'deposit_requests', id);
@@ -1708,7 +1709,14 @@ export const api = {
         if (!userSnap.exists()) throw new Error('Member not found.');
         const u = userSnap.data();
 
+        const purpose = String(dep.purpose || '');
+        const intendedPlanId: PlanId | null =
+          purpose === 'plan_starter' ? 'starter' : purpose === 'plan_premium' ? 'premium' : null;
+        const planSnap = intendedPlanId ? await tx.get(doc(db, 'plans', intendedPlanId)) : null;
+
         const amount = Number(dep.amount_pkr || 0);
+        const newDepositBalance = Number(u.wallet_deposit_balance || 0) + amount;
+
         tx.update(depRef, {
           status: decision,
           admin_note: adminNote.trim() || null,
@@ -1716,9 +1724,35 @@ export const api = {
         });
 
         if (decision === 'approved') {
-          tx.update(userRef, {
-            wallet_deposit_balance: Number(u.wallet_deposit_balance || 0) + amount,
-          });
+          const planPrice =
+            planSnap && planSnap.exists()
+              ? Number(planSnap.data().price_pkr)
+              : intendedPlanId === 'premium'
+                ? 2000
+                : 300;
+          const planName =
+            planSnap && planSnap.exists()
+              ? String(planSnap.data().name)
+              : intendedPlanId === 'premium'
+                ? 'Premium Plan'
+                : 'Starter Plan';
+
+          const shouldAutoActivate = Boolean(intendedPlanId && newDepositBalance >= planPrice);
+
+          if (shouldAutoActivate && intendedPlanId) {
+            autoActivatedPlan = intendedPlanId;
+            tx.update(userRef, {
+              wallet_deposit_balance: newDepositBalance - planPrice,
+              plan_id: intendedPlanId,
+              plan_status: 'active',
+              plan_subscribed_at: serverTimestamp(),
+            });
+          } else {
+            tx.update(userRef, {
+              wallet_deposit_balance: newDepositBalance,
+            });
+          }
+
           tx.set(doc(collection(db, 'transactions')), {
             user_id: String(dep.user_id),
             user_name: String(u.name),
@@ -1729,23 +1763,104 @@ export const api = {
             description: `Approved ${String(dep.method)} subscription deposit`,
             created_at: serverTimestamp(),
           });
+
+          if (shouldAutoActivate && intendedPlanId) {
+            tx.set(doc(collection(db, 'transactions')), {
+              user_id: String(dep.user_id),
+              user_name: String(u.name),
+              user_unique_id: String(u.unique_id),
+              type: 'plan_subscription',
+              amount_pkr: planPrice,
+              reference: `PLAN-${intendedPlanId.toUpperCase()}`,
+              description: `Activated ${planName} monthly service subscription`,
+              created_at: serverTimestamp(),
+            });
+          }
+
+          tx.set(doc(collection(db, 'notifications')), {
+            user_id: String(dep.user_id),
+            type: shouldAutoActivate ? 'membership_update' : 'deposit_status',
+            title: shouldAutoActivate ? `Deposit Approved & ${planName} Activated` : 'Deposit Approved',
+            message: shouldAutoActivate
+              ? `Your ${String(dep.method)} deposit of Rs. ${amount.toLocaleString('en-PK')} PKR (${String(dep.transaction_id)}) was approved and your ${planName} is now active!`
+              : `Your ${String(dep.method)} deposit of Rs. ${amount.toLocaleString('en-PK')} PKR (${String(dep.transaction_id)}) has been approved.`,
+            is_read: 0,
+            created_at: serverTimestamp(),
+          });
+        } else {
+          tx.set(doc(collection(db, 'notifications')), {
+            user_id: String(dep.user_id),
+            type: 'deposit_status',
+            title: 'Deposit Rejected',
+            message: `Your ${String(dep.method)} deposit of Rs. ${amount.toLocaleString('en-PK')} PKR was rejected.${adminNote.trim() ? ` Note: ${adminNote.trim()}` : ''}`,
+            is_read: 0,
+            created_at: serverTimestamp(),
+          });
+        }
+      });
+      return { ok: true, autoActivatedPlan };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `deposit_requests/${id}`);
+    }
+  },
+
+  async adminActivateMemberPlan(userId: string, planId: PlanId): Promise<{ ok: boolean; message: string }> {
+    try {
+      let activatedName = planId === 'premium' ? 'Premium Plan' : 'Starter Plan';
+      await runTransaction(db, async (tx) => {
+        const userRef = doc(db, 'users', userId);
+        const planRef = doc(db, 'plans', planId);
+        const [uSnap, pSnap] = await Promise.all([tx.get(userRef), tx.get(planRef)]);
+        if (!uSnap.exists()) throw new Error('Member not found.');
+        const u = uSnap.data();
+
+        if (u.plan_status === 'active' && u.plan_id === planId) {
+          throw new Error('This plan is already active for this member.');
         }
 
+        const planPrice = pSnap.exists() ? Number(pSnap.data().price_pkr) : (planId === 'premium' ? 2000 : 300);
+        activatedName = pSnap.exists() ? String(pSnap.data().name) : activatedName;
+        const currentBal = Number(u.wallet_deposit_balance || 0);
+
+        if (currentBal < planPrice) {
+          throw new Error(
+            `Member needs at least Rs. ${planPrice.toLocaleString('en-PK')} PKR approved deposit balance (current: Rs. ${currentBal.toLocaleString('en-PK')}).`
+          );
+        }
+
+        tx.update(userRef, {
+          plan_id: planId,
+          plan_status: 'active',
+          plan_subscribed_at: serverTimestamp(),
+          wallet_deposit_balance: currentBal - planPrice,
+        });
+
+        tx.set(doc(collection(db, 'transactions')), {
+          user_id: userId,
+          user_name: String(u.name),
+          user_unique_id: String(u.unique_id),
+          type: 'plan_subscription',
+          amount_pkr: planPrice,
+          reference: `PLAN-${planId.toUpperCase()}`,
+          description: `Activated ${activatedName} by administrator`,
+          created_at: serverTimestamp(),
+        });
+
         tx.set(doc(collection(db, 'notifications')), {
-          user_id: String(dep.user_id),
-          type: 'deposit_status',
-          title: `Deposit ${decision === 'approved' ? 'Approved' : 'Rejected'}`,
-          message:
-            decision === 'approved'
-              ? `Your ${String(dep.method)} deposit of Rs. ${amount.toLocaleString('en-PK')} PKR (${String(dep.transaction_id)}) has been approved.`
-              : `Your ${String(dep.method)} deposit of Rs. ${amount.toLocaleString('en-PK')} PKR was rejected.${adminNote.trim() ? ` Note: ${adminNote.trim()}` : ''}`,
+          user_id: userId,
+          type: 'membership_update',
+          title: `${activatedName} Activated`,
+          message: `Your ${activatedName} is now active. Eligible task submissions are unlocked.`,
           is_read: 0,
           created_at: serverTimestamp(),
         });
       });
-      return { ok: true };
+      return { ok: true, message: `${activatedName} activated for member.` };
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `deposit_requests/${id}`);
+      if (err instanceof Error && (err.message.startsWith('Member ') || err.message.startsWith('This plan'))) {
+        throw err;
+      }
+      handleFirestoreError(err, OperationType.WRITE, `users/${userId}`);
     }
   },
 

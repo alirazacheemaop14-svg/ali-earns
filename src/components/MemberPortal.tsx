@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  RefreshCw,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -49,6 +50,8 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activatingStarter, setActivatingStarter] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -69,12 +72,41 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
       setError(err instanceof Error ? err.message : 'Failed to load dashboard data.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [onUserUpdated]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadAll();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [loadAll]);
+
+  async function handleManualRefresh() {
+    setRefreshing(true);
+    await loadAll();
+  }
+
+  async function handleQuickActivateStarter() {
+    setError(null);
+    setActivatingStarter(true);
+    try {
+      await api.subscribePlan('starter');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not activate Starter Plan.');
+    } finally {
+      setActivatingStarter(false);
+    }
+  }
 
   const unreadCount = notifications.filter((n) => n.is_read === 0 && n.user_id !== 'all').length;
 
@@ -229,6 +261,17 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={refreshing}
+              aria-label="Refresh portal"
+              title="Refresh balance & plan status"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+
             <div className="relative">
               <button
                 type="button"
@@ -320,6 +363,32 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                       </span>
                     </div>
                   </div>
+
+                  {dashboard.user.plan_status !== 'active' && dashboard.stats.walletDepositBalance >= 300 && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="text-sm text-emerald-900">
+                        <strong className="font-semibold">Deposit Approved ({formatPKR(dashboard.stats.walletDepositBalance)}):</strong>{' '}
+                        Tap Activate Starter Plan to unlock tasks now, or open Membership Plans for Premium.
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={activatingStarter}
+                          onClick={handleQuickActivateStarter}
+                          className="rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-60 cursor-pointer"
+                        >
+                          {activatingStarter ? 'Activating...' : 'Activate Starter Plan (Rs. 300)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectTab('plans')}
+                          className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+                        >
+                          View Plans
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Quick Payment Methods Bar */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

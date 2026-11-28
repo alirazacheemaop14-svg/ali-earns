@@ -90,6 +90,13 @@ export function PlansView({ user, plans, onUpdated, onGoToDeposits }: PlansViewP
         </div>
       )}
 
+      {user.plan_status !== 'active' && user.wallet_deposit_balance >= 300 && !message && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <strong className="font-semibold">Deposit Approved ({formatPKR(user.wallet_deposit_balance)}):</strong>{' '}
+          Click the <strong className="font-semibold">Activate</strong> button on your chosen plan card below to unlock tasks immediately.
+        </div>
+      )}
+
       {/* Current Subscription Summary */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5">
         <div>
