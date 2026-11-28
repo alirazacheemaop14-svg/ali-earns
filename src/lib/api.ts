@@ -14,7 +14,15 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { signInWithPopup, signOut } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
 import type {
   AdminOverviewPayload,
   AppNotification,
@@ -228,7 +236,7 @@ export function isValidPakistanPhone(phone: string): boolean {
 function requireUid(): string {
   const current = auth.currentUser;
   if (!current) {
-    throw new Error('Please sign in with Google first.');
+    throw new Error('Please sign in first.');
   }
   return current.uid;
 }
@@ -362,6 +370,32 @@ async function hydrateUser(uid: string): Promise<User | null> {
 function generateUniqueMemberId(): string {
   const num = 10000 + Math.floor(Math.random() * 89999);
   return `AE-${num}`;
+}
+
+function mapFirebaseAuthError(err: unknown): string {
+  const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not enabled yet in Firebase Console. Please enable Email/Password under Authentication -> Sign-in method.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Please switch to Sign In.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. Please check your details and try again.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please enter at least 8 characters.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection and try again.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Please contact support.';
+    default:
+      return err instanceof Error ? err.message : 'Authentication failed. Please try again.';
+  }
 }
 
 export const api = {
@@ -505,10 +539,188 @@ export const api = {
     return { status: 'authenticated', user: existing };
   },
 
+  async signUpWithEmail(body: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+  }): Promise<{ status: 'needs_verification'; email: string }> {
+    const cleanName = body.name.trim();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      throw new Error('Full name must be between 2 and 80 characters.');
+    }
+    const cleanEmail = body.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid email address.');
+    }
+    const cleanPhone = normalizePhone(body.phone);
+    if (!isValidPakistanPhone(cleanPhone)) {
+      throw new Error('Please enter a valid Pakistani mobile number (e.g. 03001234567 or +923001234567).');
+    }
+    if (body.password.length < 8 || body.password.length > 128) {
+      throw new Error('Password must be between 8 and 128 characters.');
+    }
+
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, body.password);
+      await updateProfile(cred.user, { displayName: `${cleanName}|${cleanPhone}` });
+      await sendEmailVerification(cred.user);
+      return { status: 'needs_verification', email: cleanEmail };
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err));
+    }
+  },
+
+  async signInWithEmail(body: {
+    email: string;
+    password: string;
+    requireAdminRole?: boolean;
+  }): Promise<
+    | { status: 'authenticated'; user: User }
+    | { status: 'needs_verification'; email: string }
+    | { status: 'needs_onboarding'; googleName: string; googleEmail: string; isAdminEmail: boolean }
+  > {
+    const cleanEmail = body.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid email address.');
+    }
+    if (!body.password) {
+      throw new Error('Please enter your password.');
+    }
+
+    let cred;
+    try {
+      cred = await signInWithEmailAndPassword(auth, cleanEmail, body.password);
+      await cred.user.reload();
+      await cred.user.getIdToken(true);
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err));
+    }
+
+    if (!cred.user.emailVerified) {
+      return { status: 'needs_verification', email: cleanEmail };
+    }
+
+    const isAdminEmail = cleanEmail === BOOTSTRAP_ADMIN_EMAIL;
+    if (isAdminEmail) {
+      await ensureAdminDocAndCatalog(cred.user.uid, cleanEmail);
+    }
+
+    let existing = await hydrateUser(cred.user.uid);
+    if (!existing) {
+      const rawDisplay = cred.user.displayName || '';
+      if (rawDisplay.includes('|')) {
+        const [savedName, savedPhone] = rawDisplay.split('|');
+        if (savedName && savedPhone && isValidPakistanPhone(savedPhone)) {
+          const created = await api.completeOnboarding({ name: savedName, phone: savedPhone });
+          await updateProfile(cred.user, { displayName: savedName }).catch(() => undefined);
+          existing = created.user;
+        }
+      }
+    }
+
+    if (!existing) {
+      if (body.requireAdminRole && !isAdminEmail) {
+        await signOut(auth);
+        throw new Error('This account does not have administrator privileges.');
+      }
+      return {
+        status: 'needs_onboarding',
+        googleName: cred.user.displayName || 'Ali Earns Member',
+        googleEmail: cleanEmail,
+        isAdminEmail,
+      };
+    }
+
+    if (existing.status === 'suspended') {
+      await signOut(auth);
+      throw new Error('This account is currently suspended. Contact support for review.');
+    }
+
+    if (body.requireAdminRole && existing.role !== 'admin') {
+      await signOut(auth);
+      throw new Error('This account does not have administrator privileges.');
+    }
+
+    if (existing.role === 'admin') {
+      await ensureAdminDocAndCatalog(cred.user.uid, cleanEmail);
+    }
+
+    return { status: 'authenticated', user: existing };
+  },
+
+  async checkEmailVerificationAndComplete(): Promise<
+    | { status: 'authenticated'; user: User }
+    | { status: 'needs_onboarding'; googleName: string; googleEmail: string; isAdminEmail: boolean }
+  > {
+    const fbUser = auth.currentUser;
+    if (!fbUser || !fbUser.email) {
+      throw new Error('No active signup session found. Please sign in again.');
+    }
+    await fbUser.reload();
+    await fbUser.getIdToken(true);
+
+    if (!fbUser.emailVerified) {
+      throw new Error('Email not verified yet. Open your email inbox (or Spam folder), tap the verification link, and try again.');
+    }
+
+    const email = fbUser.email.toLowerCase();
+    const isAdminEmail = email === BOOTSTRAP_ADMIN_EMAIL;
+    if (isAdminEmail) {
+      await ensureAdminDocAndCatalog(fbUser.uid, email);
+    }
+
+    let existing = await hydrateUser(fbUser.uid);
+    if (!existing) {
+      const rawDisplay = fbUser.displayName || '';
+      if (rawDisplay.includes('|')) {
+        const [savedName, savedPhone] = rawDisplay.split('|');
+        if (savedName && savedPhone && isValidPakistanPhone(savedPhone)) {
+          const created = await api.completeOnboarding({ name: savedName, phone: savedPhone });
+          await updateProfile(fbUser, { displayName: savedName }).catch(() => undefined);
+          existing = created.user;
+        }
+      }
+    }
+
+    if (!existing) {
+      return {
+        status: 'needs_onboarding',
+        googleName: fbUser.displayName || 'Ali Earns Member',
+        googleEmail: email,
+        isAdminEmail,
+      };
+    }
+
+    return { status: 'authenticated', user: existing };
+  },
+
+  async resendVerificationEmail(): Promise<void> {
+    const fbUser = auth.currentUser;
+    if (!fbUser) throw new Error('Please sign in first.');
+    try {
+      await sendEmailVerification(fbUser);
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err));
+    }
+  },
+
+  async sendPasswordReset(email: string): Promise<void> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid email address.');
+    }
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err));
+    }
+  },
+
   async completeOnboarding(body: { name: string; phone: string }): Promise<{ user: User }> {
     const fbUser = auth.currentUser;
     if (!fbUser || !fbUser.email) {
-      throw new Error('Please sign in with Google first.');
+      throw new Error('Please sign in first.');
     }
     const cleanName = body.name.trim();
     if (cleanName.length < 2 || cleanName.length > 80) {
@@ -580,10 +792,26 @@ export const api = {
   async getCurrentUserProfile(): Promise<User | null> {
     const fbUser = auth.currentUser;
     if (!fbUser) return null;
-    if (fbUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL && fbUser.emailVerified) {
+    if (!fbUser.emailVerified) {
+      await fbUser.reload().catch(() => undefined);
+    }
+    if (!fbUser.emailVerified) {
+      return null;
+    }
+    await fbUser.getIdToken(true).catch(() => undefined);
+    if (fbUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) {
       await ensureAdminDocAndCatalog(fbUser.uid, fbUser.email);
     }
-    return hydrateUser(fbUser.uid);
+    let existing = await hydrateUser(fbUser.uid);
+    if (!existing && fbUser.displayName?.includes('|')) {
+      const [savedName, savedPhone] = fbUser.displayName.split('|');
+      if (savedName && savedPhone && isValidPakistanPhone(savedPhone)) {
+        const created = await api.completeOnboarding({ name: savedName, phone: savedPhone });
+        await updateProfile(fbUser, { displayName: savedName }).catch(() => undefined);
+        existing = created.user;
+      }
+    }
+    return existing;
   },
 
   async updateProfile(body: { name: string; phone: string }): Promise<{ user: User }> {

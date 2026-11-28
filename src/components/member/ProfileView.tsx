@@ -17,6 +17,23 @@ export function ProfileView({ user, transactions, onRefresh }: ProfileViewProps)
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
+  const [sendingReset, setSendingReset] = useState(false);
+  const [resetMsg, setResetMsg] = useState<string | null>(null);
+  const [resetErr, setResetErr] = useState<string | null>(null);
+
+  async function handleSendPasswordReset() {
+    setResetMsg(null);
+    setResetErr(null);
+    setSendingReset(true);
+    try {
+      await api.sendPasswordReset(user.email);
+      setResetMsg(`Password reset email sent to ${user.email}. Check your Inbox or Spam folder.`);
+    } catch (err) {
+      setResetErr(err instanceof Error ? err.message : 'Failed to send password reset email.');
+    } finally {
+      setSendingReset(false);
+    }
+  }
 
   async function handleUpdateProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -138,7 +155,7 @@ export function ProfileView({ user, transactions, onRefresh }: ProfileViewProps)
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Verified Google Email (Read-Only)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Verified Email (Read-Only)</label>
             <input
               type="email"
               disabled
@@ -162,7 +179,7 @@ export function ProfileView({ user, transactions, onRefresh }: ProfileViewProps)
               <h3 className="font-display text-base font-bold text-[#0B1F3A]">Account Security</h3>
             </div>
             <p className="text-sm leading-relaxed text-slate-600">
-              Your Ali Earns account is protected by Google Authentication. Password management, recovery, and two-step verification are handled directly through your Google Account security settings.
+              Your Ali Earns account is protected by verified Email &amp; Password authentication. You can request a secure password reset link to your registered email anytime.
             </p>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 space-y-1">
               <p>
@@ -173,10 +190,19 @@ export function ProfileView({ user, transactions, onRefresh }: ProfileViewProps)
                 <span className="capitalize font-semibold text-[#16A34A]">{user.status}</span>
               </p>
             </div>
+            {resetErr && <div className="rounded-lg bg-red-50 p-2.5 text-xs text-red-700">{resetErr}</div>}
+            {resetMsg && <div className="rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800">{resetMsg}</div>}
           </div>
-          <p className="text-xs text-slate-500">
-            Need to update your security settings? Visit your Google Account Security dashboard anytime.
-          </p>
+          <div>
+            <button
+              type="button"
+              disabled={sendingReset}
+              onClick={handleSendPasswordReset}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#0B1F3A] hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+            >
+              {sendingReset ? 'Sending Reset Link...' : 'Send Password Reset Email'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
