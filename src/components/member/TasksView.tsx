@@ -90,9 +90,9 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">Task Marketplace</h1>
+          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">Simple Daily Tasks</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Complete verified digital tasks to earn PKR rewards. Rewards are credited after work approval.
+            Complete quick 1-minute tasks below to earn PKR rewards. Rewards credit after admin approval.
           </p>
         </div>
 
@@ -111,7 +111,7 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
       {user.plan_status !== 'active' && (
         <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-amber-900">
-            <strong className="font-semibold">Membership Required:</strong> Activate the Starter Plan (Rs. 300) or Premium Plan (Rs. 2,000) to unlock task proof submissions.
+            <strong className="font-semibold">Membership Required:</strong> Activate the Starter Plan (Rs. 300) or Premium Plan (Rs. 2,000) to unlock daily tasks.
           </div>
           <button
             type="button"
@@ -178,6 +178,12 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
 
                   <p className="mt-3 text-sm leading-relaxed text-slate-600">{task.description}</p>
 
+                  {task.instructions.length > 0 && (
+                    <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      {task.instructions[0]}
+                    </div>
+                  )}
+
                   {sub && (
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <StatusText status={sub.status} />
@@ -198,7 +204,7 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
                     }}
                     className="text-xs font-semibold text-[#0B1F3A] hover:text-[#16A34A] cursor-pointer"
                   >
-                    View Step-by-Step Instructions
+                    View Task Details
                   </button>
 
                   {sub?.status === 'approved' ? (
@@ -228,7 +234,7 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#15803D] whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <ClipboardCheck className="h-3.5 w-3.5" />
-                      Submit Proof
+                      Complete Task ({formatPKR(task.reward_pkr)})
                     </button>
                   )}
                 </div>
@@ -238,14 +244,14 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
         </div>
       )}
 
-      {/* Task Details & Proof Submission Modal */}
+      {/* Task Details & Quick Submission Modal */}
       {selectedTask && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
               <div>
                 <p className="text-xs text-slate-500">
-                  {selectedTask.category} · {selectedTask.required_plan === 'premium' ? 'Premium Plan' : 'Starter Plan'} · Deadline {formatDateOnly(selectedTask.deadline)}
+                  {selectedTask.category} · {selectedTask.required_plan === 'premium' ? 'Premium Plan' : 'Starter Plan'}
                 </p>
                 <h3 className="mt-1 font-display text-lg font-bold text-[#0B1F3A]">{selectedTask.title}</h3>
               </div>
@@ -259,17 +265,19 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
               </button>
             </div>
 
-            <div className="mt-4 space-y-5">
+            <div className="mt-4 space-y-4">
               <div className="flex items-center justify-between rounded-lg bg-slate-50 p-3.5">
-                <span className="text-xs font-medium text-slate-600">Verified Completion Reward</span>
+                <span className="text-xs font-medium text-slate-600">Reward Upon Approval</span>
                 <span className="font-mono text-lg font-bold text-[#16A34A] tabular-nums">
                   {formatPKR(selectedTask.reward_pkr)}
                 </span>
               </div>
 
+              <p className="text-sm text-slate-700 leading-relaxed">{selectedTask.description}</p>
+
               <div>
-                <h4 className="text-xs font-semibold text-[#0B1F3A] uppercase tracking-wide">Step-by-Step Instructions</h4>
-                <ol className="mt-2.5 space-y-2 text-sm text-slate-700">
+                <h4 className="text-xs font-semibold text-[#0B1F3A] uppercase tracking-wide">Quick Steps</h4>
+                <ol className="mt-2 space-y-1.5 text-sm text-slate-700">
                   {selectedTask.instructions.map((step, idx) => (
                     <li key={idx} className="flex items-start gap-2.5">
                       <span className="font-mono text-xs font-semibold text-[#16A34A] mt-0.5 tabular-nums">
@@ -284,14 +292,14 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
               {selectedTask.mySubmission && selectedTask.mySubmission.status !== 'rejected' ? (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#0B1F3A]">Your Submission</span>
+                    <span className="text-xs font-semibold text-[#0B1F3A]">Your Answer</span>
                     <StatusText status={selectedTask.mySubmission.status} />
                   </div>
                   <p className="mt-2 text-sm text-slate-700 whitespace-pre-wrap">{selectedTask.mySubmission.proof_text}</p>
                 </div>
               ) : !canAccessTask(selectedTask) ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                  Upgrade or activate the {selectedTask.required_plan === 'premium' ? 'Premium Plan' : 'Starter Plan'} to submit proof for this task.
+                  Activate the {selectedTask.required_plan === 'premium' ? 'Premium Plan' : 'Starter Plan'} to complete this task.
                 </div>
               ) : selectedTask.status !== 'open' ? (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
@@ -299,7 +307,6 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
                 </div>
               ) : (
                 <form onSubmit={handleSubmitProof} className="space-y-4 border-t border-slate-200 pt-4">
-                  <h4 className="text-sm font-semibold text-[#0B1F3A]">Submit Completed Work Proof</h4>
                   {error && (
                     <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                       {error}
@@ -307,26 +314,27 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
                   )}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Work Summary / Output Details (min 15 characters)
+                      Your Quick Answer (minimum 15 characters)
                     </label>
                     <textarea
                       required
                       minLength={15}
-                      rows={4}
+                      rows={3}
                       value={proofText}
                       onChange={(e) => setProofText(e.target.value)}
-                      placeholder="Paste your completed entries, spreadsheet formula summary, document link, or work notes..."
+                      placeholder="Write your short answer here..."
                       className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0B1F3A] focus:outline-none"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Optional Screenshot or PDF Proof (PNG, JPG, WEBP, PDF up to 1.8 MB)
-                    </label>
-                    <label className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 px-3.5 py-2.5 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer">
+
+                  <details className="text-xs text-slate-600">
+                    <summary className="cursor-pointer font-semibold text-[#0B1F3A] select-none">
+                      Optional: Attach Screenshot or File
+                    </summary>
+                    <label className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 px-3.5 py-2.5 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer">
                       <span className="inline-flex items-center gap-2 truncate">
                         <FileUp className="h-4 w-4 shrink-0 text-[#0B1F3A]" />
-                        {attachmentName ? attachmentName : 'Choose proof screenshot or PDF...'}
+                        {attachmentName ? attachmentName : 'Choose screenshot or PDF (optional)...'}
                       </span>
                       <input
                         type="file"
@@ -335,8 +343,9 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
                         className="sr-only"
                       />
                     </label>
-                  </div>
-                  <div className="flex items-center justify-end gap-3 pt-2">
+                  </details>
+
+                  <div className="flex items-center justify-end gap-3 pt-1">
                     <button
                       type="button"
                       onClick={() => setSelectedTask(null)}
@@ -349,7 +358,7 @@ export function TasksView({ user, tasks, onRefresh, onGoToPlans }: TasksViewProp
                       disabled={submitting}
                       className="rounded-lg bg-[#16A34A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#15803D] disabled:opacity-60 cursor-pointer"
                     >
-                      {submitting ? 'Submitting...' : 'Submit Proof for Review'}
+                      {submitting ? 'Submitting...' : `Submit & Earn ${formatPKR(selectedTask.reward_pkr)}`}
                     </button>
                   </div>
                 </form>

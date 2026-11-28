@@ -112,99 +112,87 @@ function futureDate(days: number): string {
 
 const DEFAULT_SEED_TASKS: Array<Omit<MarketplaceTask, 'id' | 'created_at' | 'mySubmission'>> = [
   {
-    title: 'Karachi Wholesale Pharmacy Directory Digitization',
+    title: 'Daily Quick Number & Total Check',
     category: 'Data Entry',
     description:
-      'Standardize 45 verified pharmacy listings with city code, contact number, and street address into a clean structured table.',
+      'Add these 3 small order amounts and write the verified total in a short sentence: Rs. 120 + Rs. 180 + Rs. 250.',
     instructions: [
-      'Review the assigned vendor batch format: Name | Area | Phone (+92) | Timing.',
-      'Format all phone numbers consistently using +92 3XX XXXXXXX or 021-XXXXXXXX.',
-      'Verify zero duplicate entries and clean spelling of Clifton, Gulshan, and Saddar blocks.',
-      'Paste the structured entries or upload a screenshot/CSV proof before the deadline.',
+      'Calculate the sum: 120 + 180 + 250.',
+      'Write the full answer in one clear line (e.g., "Verified total amount is Rs. ___ PKR for 3 orders").',
     ],
-    reward_pkr: 250,
+    reward_pkr: 50,
     required_plan: 'starter',
-    deadline: futureDate(5),
+    deadline: futureDate(7),
     status: 'open',
   },
   {
-    title: 'Urdu-to-English Handwritten Invoice Transcription',
+    title: 'Daily Short Sentence Typing',
     category: 'Typing Jobs',
     description:
-      'Transcribe 12 scanned retail supply receipts into plain, accurate English line items with quantities and PKR totals.',
+      'Type this clean customer confirmation note accurately with today’s date: "Order confirmed for Lahore delivery via Cash on Delivery."',
     instructions: [
-      'Type each receipt header (Merchant Name, Date, City) on a new line.',
-      'List item description, unit count, and PKR subtotal accurately.',
-      'Double-check arithmetic totals against each receipt before submitting.',
-      'Submit your transcribed summary text and attach verification screenshot.',
+      'Type the confirmation sentence cleanly with proper spelling and punctuation.',
+      'Include your city name at the end and submit.',
     ],
-    reward_pkr: 220,
+    reward_pkr: 50,
     required_plan: 'starter',
-    deadline: futureDate(4),
+    deadline: futureDate(7),
     status: 'open',
   },
   {
-    title: 'Corporate Policy Memo Layout & Formatting',
+    title: 'Daily Title Capitalization Check',
     category: 'Document Formatting',
     description:
-      'Reformat a 3-page raw HR policy draft into clean headings, numbered clauses, consistent margins, and table of contents.',
+      'Rewrite this messy store listing title in clean Title Case: "samsung galaxy a15 128gb official pta approved box pack".',
     instructions: [
-      'Apply consistent H1, H2, and numbered section hierarchy (1.1, 1.2).',
-      'Align all signature blocks and date fields at the bottom of page 3.',
-      'Ensure A4 page margins and clean typography without broken line wraps.',
-      'Submit summary notes and upload an image preview of the formatted page.',
+      'Capitalize the brand, model, storage, and PTA words properly.',
+      'Submit the formatted title line with a short note (min 15 characters).',
     ],
-    reward_pkr: 300,
+    reward_pkr: 50,
     required_plan: 'starter',
-    deadline: futureDate(6),
+    deadline: futureDate(7),
     status: 'open',
   },
   {
-    title: 'Monthly E-Commerce COD Reconciliation Sheet',
+    title: 'Daily Mobile Number Format Check',
+    category: 'Data Entry',
+    description:
+      'Format these two numbers cleanly in +92 format: "0300 1234567" and "0345-9876543".',
+    instructions: [
+      'Convert both numbers into clean +923XXXXXXXXX format without spaces or dashes.',
+      'Paste both formatted numbers in one line and submit.',
+    ],
+    reward_pkr: 50,
+    required_plan: 'starter',
+    deadline: futureDate(7),
+    status: 'open',
+  },
+  {
+    title: 'Daily Quick Price List Margin Check',
     category: 'Excel Tasks',
     description:
-      'Build a clean Excel reconciliation summary comparing 60 Cash-on-Delivery parcel statuses, courier fees, and net PKR payouts.',
+      'Find the profit for 1 item: Cost = Rs. 850, Selling Price = Rs. 1,100, Delivery = Rs. 100. Write the Net Profit in PKR.',
     instructions: [
-      'Use SUMIFS and COUNTIF formulas to total Delivered vs Returned parcels by city.',
-      'Highlight discrepancies greater than Rs. 50 PKR in a dedicated audit column.',
-      'Include a top summary block showing Net Settlement in PKR.',
-      'Provide your formula summary and attach a clear screenshot of the completed sheet.',
+      'Calculate: Selling Price minus (Cost + Delivery).',
+      'Write a 1-line summary showing Cost, Delivery, and Net Profit in PKR.',
     ],
-    reward_pkr: 650,
+    reward_pkr: 150,
     required_plan: 'premium',
     deadline: futureDate(7),
     status: 'open',
   },
   {
-    title: 'Pakistani EdTech Competitor Pricing Benchmark',
-    category: 'Research Tasks',
-    description:
-      'Compile an objective comparison table of 8 Pakistani online skill platforms covering fee structure, local payment options, and certificate offerings.',
-    instructions: [
-      'Document each platform name, official URL, primary skill tracks, and PKR pricing.',
-      'Note whether EasyPaisa, JazzCash, or bank transfer is supported.',
-      'Write a 150-word factual synthesis of gaps observed for Urdu/English learners.',
-      'Submit your structured research summary and source links.',
-    ],
-    reward_pkr: 750,
-    required_plan: 'premium',
-    deadline: futureDate(8),
-    status: 'open',
-  },
-  {
-    title: 'SME Guide: Preparing Clean Digital Invoices in Pakistan',
+    title: 'Daily Short Product Review Note',
     category: 'Content Writing',
     description:
-      'Write a practical 700-word original guide helping Lahore and Islamabad freelancers structure professional PKR invoices.',
+      'Write a clean 2-sentence product highlight for an EasyPaisa-friendly online store selling wireless earbuds in Pakistan.',
     instructions: [
-      'Include clear sections: Mandatory Invoice Fields, NTN/Tax Notes, Payment Terms, and Follow-Up Etiquette.',
-      'Maintain clear, grounded business English suitable for Pakistani freelancers.',
-      'Ensure 100% original human-written prose with zero copied filler.',
-      'Paste your full article draft or upload your document preview for editorial review.',
+      'Mention battery life, clear call quality, and Cash-on-Delivery support.',
+      'Keep it natural and concise (2 short sentences) and submit.',
     ],
-    reward_pkr: 850,
+    reward_pkr: 200,
     required_plan: 'premium',
-    deadline: futureDate(9),
+    deadline: futureDate(7),
     status: 'open',
   },
 ];
@@ -1630,6 +1618,34 @@ export const api = {
       return { ok: true };
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `tasks/${taskId}`);
+    }
+  },
+
+  async replaceWithSimpleDailyTasks(): Promise<{ ok: boolean; count: number }> {
+    try {
+      const existingSnap = await getDocs(collection(db, 'tasks'));
+      const batch = writeBatch(db);
+      existingSnap.docs.forEach((d) => batch.delete(d.ref));
+      for (const t of DEFAULT_SEED_TASKS) {
+        const ref = doc(collection(db, 'tasks'));
+        batch.set(ref, {
+          ...t,
+          deadline: futureDate(7),
+          created_at: serverTimestamp(),
+        });
+      }
+      batch.set(doc(collection(db, 'notifications')), {
+        user_id: 'all',
+        type: 'task_new',
+        title: 'Simple Daily Tasks Updated',
+        message: 'New quick daily tasks starting at Rs. 50 PKR are now available in the Task Marketplace.',
+        is_read: 0,
+        created_at: serverTimestamp(),
+      });
+      await batch.commit();
+      return { ok: true, count: DEFAULT_SEED_TASKS.length };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'tasks');
     }
   },
 

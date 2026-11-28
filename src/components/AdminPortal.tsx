@@ -210,14 +210,26 @@ export function AdminPortal({
     setTaskTitle('');
     setTaskCategory('Data Entry');
     setTaskDesc('');
-    setTaskReward('300');
+    setTaskReward('50');
     setTaskPlan('starter');
     const d = new Date();
     d.setDate(d.getDate() + 7);
     setTaskDeadline(d.toISOString().slice(0, 10));
     setTaskStatus('open');
-    setTaskSteps('Review source guidelines carefully.\nComplete all fields accurately.\nSubmit proof summary and screenshot.');
+    setTaskSteps('Read the short task question carefully.\nType your verified answer (minimum 15 characters) and submit.');
     setTaskModalOpen(true);
+  }
+
+  async function handleLoadSimpleDailyTasks() {
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await api.replaceWithSimpleDailyTasks();
+      setFeedback(`Loaded ${res.count} Simple Daily Tasks (Rs. 50 Starter / Rs. 150-200 Premium).`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load simple daily tasks.');
+    }
   }
 
   function openEditTask(t: MarketplaceTask) {
@@ -959,16 +971,25 @@ export function AdminPortal({
 
               {tab === 'tasks' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">Manage Marketplace Tasks</h1>
-                    <button
-                      type="button"
-                      onClick={openCreateTask}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#122c50] cursor-pointer"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Create Task
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">Manage Simple Daily Tasks</h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleLoadSimpleDailyTasks}
+                        className="rounded-lg border border-[#16A34A] bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#16A34A] hover:bg-emerald-100 cursor-pointer"
+                      >
+                        Load Simple Rs. 50 Daily Tasks
+                      </button>
+                      <button
+                        type="button"
+                        onClick={openCreateTask}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#122c50] cursor-pointer"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Create Task
+                      </button>
+                    </div>
                   </div>
 
                   <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">

@@ -186,8 +186,8 @@ export function LandingPage({ plans, publicTasks, paymentMethods, onNavigateAuth
               desc: 'Choose the Starter (Rs. 300) or Premium (Rs. 2,000) service subscription via EasyPaisa or JazzCash.',
             },
             {
-              step: '03. Submit Task Work',
-              desc: 'Follow step-by-step instructions on open tasks and upload your completed work proof.',
+              step: '03. Complete Quick Daily Tasks',
+              desc: 'Pick short 1-minute tasks like quick checks, short typing, or formatting and submit your answer.',
             },
             {
               step: '04. Withdraw Earnings',
