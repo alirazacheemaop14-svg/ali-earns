@@ -1,0 +1,6 @@
+{
+  "name": "Ali Earns",
+  "description": "Work Online. Complete Tasks. Earn Rewards. A transparent Pakistani online task marketplace and subscription platform in PKR.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

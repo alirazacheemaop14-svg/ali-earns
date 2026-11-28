@@ -1,0 +1,537 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Security Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'alirazacheemaop14@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPhone(val) {
+      return val is string && val.size() >= 10 && val.size() <= 14 && val.matches('^(\\+92|0)?3[0-9]{9}$');
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'email', 'created_at']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'unique_id', 'name', 'role', 'status', 'plan_status',
+          'wallet_deposit_balance', 'earned_approved_total', 'withdrawable_balance', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'unique_id', 'name', 'role', 'status', 'plan_id', 'plan_status',
+          'plan_subscribed_at', 'wallet_deposit_balance', 'earned_approved_total',
+          'withdrawable_balance', 'created_at'
+        ]) &&
+        isValidId(data.uid) &&
+        data.unique_id is string && data.unique_id.size() >= 8 && data.unique_id.size() <= 16 &&
+        data.unique_id.matches('^AE-[0-9]{5,8}$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.role in ['member', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        (!('plan_id' in data) || data.plan_id == null || data.plan_id in ['starter', 'premium']) &&
+        data.plan_status in ['none', 'active', 'cancelled'] &&
+        (!('plan_subscribed_at' in data) || data.plan_subscribed_at == null || data.plan_subscribed_at is timestamp) &&
+        data.wallet_deposit_balance is number && data.wallet_deposit_balance >= 0 &&
+        data.earned_approved_total is number && data.earned_approved_total >= 0 &&
+        data.withdrawable_balance is number && data.withdrawable_balance >= 0 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'updated_at']) &&
+        data.keys().hasOnly(['uid', 'email', 'phone', 'updated_at']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        isValidPhone(data.phone) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidPlan(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'tagline', 'price_pkr', 'billing_cycle',
+          'benefits', 'cancellation_terms', 'is_active', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'tagline', 'price_pkr', 'billing_cycle',
+          'benefits', 'cancellation_terms', 'is_active', 'updated_at'
+        ]) &&
+        data.id in ['starter', 'premium'] &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.tagline is string && data.tagline.size() >= 5 && data.tagline.size() <= 200 &&
+        data.price_pkr is number && data.price_pkr >= 50 && data.price_pkr <= 100000 &&
+        data.billing_cycle is string && data.billing_cycle.size() >= 3 && data.billing_cycle.size() <= 60 &&
+        data.benefits is list && data.benefits.size() >= 1 && data.benefits.size() <= 12 &&
+        data.benefits[0] is string && data.benefits[0].size() <= 300 &&
+        data.cancellation_terms is string && data.cancellation_terms.size() >= 10 && data.cancellation_terms.size() <= 1000 &&
+        data.is_active in [0, 1] &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidPaymentMethodSetting(data) {
+      return data.keys().hasAll([
+          'id', 'method_name', 'account_title', 'mobile_number',
+          'deposit_enabled', 'withdrawal_enabled', 'instructions', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'method_name', 'account_title', 'mobile_number',
+          'deposit_enabled', 'withdrawal_enabled', 'instructions', 'updated_at'
+        ]) &&
+        data.id in ['easypaisa', 'jazzcash'] &&
+        data.method_name in ['EasyPaisa', 'JazzCash'] &&
+        data.account_title is string && data.account_title.size() >= 2 && data.account_title.size() <= 100 &&
+        isValidPhone(data.mobile_number) &&
+        data.deposit_enabled in [0, 1] &&
+        data.withdrawal_enabled in [0, 1] &&
+        data.instructions is string && data.instructions.size() >= 5 && data.instructions.size() <= 500 &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'description', 'instructions',
+          'reward_pkr', 'required_plan', 'deadline', 'status', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'category', 'description', 'instructions',
+          'reward_pkr', 'required_plan', 'deadline', 'status', 'created_at'
+        ]) &&
+        data.title is string && data.title.size() >= 5 && data.title.size() <= 160 &&
+        data.category in [
+          'Data Entry', 'Typing Jobs', 'Excel Tasks',
+          'Research Tasks', 'Content Writing', 'Document Formatting'
+        ] &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+        data.instructions is list && data.instructions.size() >= 1 && data.instructions.size() <= 15 &&
+        data.instructions[0] is string && data.instructions[0].size() <= 400 &&
+        data.reward_pkr is number && data.reward_pkr >= 20 && data.reward_pkr <= 50000 &&
+        data.required_plan in ['starter', 'premium'] &&
+        data.deadline is string && data.deadline.size() >= 8 && data.deadline.size() <= 20 &&
+        data.status in ['open', 'closed'] &&
+        data.created_at is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'task_id', 'task_title', 'task_category', 'reward_pkr',
+          'user_id', 'user_name', 'user_unique_id', 'proof_text', 'status', 'submitted_at'
+        ]) &&
+        data.keys().hasOnly([
+          'task_id', 'task_title', 'task_category', 'reward_pkr',
+          'user_id', 'user_name', 'user_unique_id', 'proof_text',
+          'proof_attachment_name', 'proof_attachment_data', 'status',
+          'admin_note', 'submitted_at', 'reviewed_at'
+        ]) &&
+        isValidId(data.task_id) &&
+        data.task_title is string && data.task_title.size() >= 2 && data.task_title.size() <= 160 &&
+        data.task_category is string && data.task_category.size() >= 2 && data.task_category.size() <= 60 &&
+        data.reward_pkr is number && data.reward_pkr >= 20 && data.reward_pkr <= 50000 &&
+        isValidId(data.user_id) &&
+        data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
+        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        data.proof_text is string && data.proof_text.size() >= 15 && data.proof_text.size() <= 5000 &&
+        (!('proof_attachment_name' in data) || data.proof_attachment_name == null || (data.proof_attachment_name is string && data.proof_attachment_name.size() <= 200)) &&
+        (!('proof_attachment_data' in data) || data.proof_attachment_data == null || (data.proof_attachment_data is string && data.proof_attachment_data.size() <= 900000)) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('admin_note' in data) || data.admin_note == null || (data.admin_note is string && data.admin_note.size() <= 500)) &&
+        data.submitted_at is timestamp &&
+        (!('reviewed_at' in data) || data.reviewed_at == null || data.reviewed_at is timestamp);
+    }
+
+    function isValidDeposit(data) {
+      return data.keys().hasAll([
+          'user_id', 'user_name', 'user_unique_id', 'amount_pkr',
+          'method', 'transaction_id', 'purpose', 'status', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id', 'user_name', 'user_unique_id', 'amount_pkr',
+          'method', 'transaction_id', 'proof_name', 'proof_data',
+          'purpose', 'status', 'admin_note', 'created_at', 'reviewed_at'
+        ]) &&
+        isValidId(data.user_id) &&
+        data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
+        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        data.amount_pkr is number && data.amount_pkr >= 100 && data.amount_pkr <= 50000 &&
+        data.method in ['EasyPaisa', 'JazzCash'] &&
+        data.transaction_id is string && data.transaction_id.size() >= 3 && data.transaction_id.size() <= 64 &&
+        (!('proof_name' in data) || data.proof_name == null || (data.proof_name is string && data.proof_name.size() <= 200)) &&
+        (!('proof_data' in data) || data.proof_data == null || (data.proof_data is string && data.proof_data.size() <= 900000)) &&
+        data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 64 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('admin_note' in data) || data.admin_note == null || (data.admin_note is string && data.admin_note.size() <= 500)) &&
+        data.created_at is timestamp &&
+        (!('reviewed_at' in data) || data.reviewed_at == null || data.reviewed_at is timestamp);
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll([
+          'user_id', 'user_name', 'user_unique_id', 'amount_pkr',
+          'method', 'account_holder_name', 'wallet_number', 'status', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id', 'user_name', 'user_unique_id', 'amount_pkr',
+          'method', 'account_holder_name', 'wallet_number', 'status',
+          'admin_note', 'created_at', 'reviewed_at'
+        ]) &&
+        isValidId(data.user_id) &&
+        data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
+        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        data.amount_pkr is number && data.amount_pkr >= 200 && data.amount_pkr <= 100000 &&
+        data.method in ['EasyPaisa', 'JazzCash'] &&
+        data.account_holder_name is string && data.account_holder_name.size() >= 2 && data.account_holder_name.size() <= 80 &&
+        isValidPhone(data.wallet_number) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('admin_note' in data) || data.admin_note == null || (data.admin_note is string && data.admin_note.size() <= 500)) &&
+        data.created_at is timestamp &&
+        (!('reviewed_at' in data) || data.reviewed_at == null || data.reviewed_at is timestamp);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'user_id', 'user_name', 'user_unique_id', 'type',
+          'amount_pkr', 'reference', 'description', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id', 'user_name', 'user_unique_id', 'type',
+          'amount_pkr', 'reference', 'description', 'created_at'
+        ]) &&
+        isValidId(data.user_id) &&
+        data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
+        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        data.type in [
+          'deposit_approved', 'plan_subscription', 'task_reward',
+          'withdrawal_request', 'withdrawal_approved', 'withdrawal_refund'
+        ] &&
+        data.amount_pkr is number && data.amount_pkr >= 0 && data.amount_pkr <= 500000 &&
+        data.reference is string && data.reference.size() >= 2 && data.reference.size() <= 80 &&
+        data.description is string && data.description.size() >= 3 && data.description.size() <= 300 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['user_id', 'type', 'title', 'message', 'is_read', 'created_at']) &&
+        data.keys().hasOnly(['user_id', 'type', 'title', 'message', 'is_read', 'created_at']) &&
+        isValidId(data.user_id) &&
+        data.type in [
+          'task_new', 'task_approved', 'task_rejected',
+          'deposit_status', 'withdrawal_status', 'membership_update'
+        ] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 500 &&
+        data.is_read in [0, 1] &&
+        data.created_at is timestamp;
+    }
+
+    // ---------- Collection Rules ----------
+
+    // Test connection doc (read-only ping)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Trusted Admin Registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isBootstrapAdmin() && isOwner(adminUid) &&
+        isValidAdminRecord(incoming()) && incoming().uid == request.auth.uid && incoming().created_at == request.time;
+      allow update, delete: if false;
+    }
+
+    // Users Collection (PII isolated in /private subcollection)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId) && isEmailVerified() && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'member' &&
+        incoming().status == 'active' &&
+        (!('plan_id' in incoming()) || incoming().plan_id == null) &&
+        incoming().plan_status == 'none' &&
+        incoming().wallet_deposit_balance == 0 &&
+        incoming().earned_approved_total == 0 &&
+        incoming().withdrawable_balance == 0 &&
+        incoming().created_at == request.time;
+
+      allow update: if isValidId(userId) && isEmailVerified() && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().unique_id == existing().unique_id &&
+        incoming().created_at == existing().created_at &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().earned_approved_total == existing().earned_approved_total &&
+            (
+              // Action: Update display name
+              (incoming().diff(existing()).affectedKeys().hasOnly(['name'])) ||
+              // Action: Activate membership plan from approved deposit wallet
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'plan_id', 'plan_status', 'plan_subscribed_at', 'wallet_deposit_balance'
+                ]) &&
+                incoming().plan_id in ['starter', 'premium'] &&
+                incoming().plan_status == 'active' &&
+                incoming().plan_subscribed_at == request.time &&
+                exists(/databases/$(database)/documents/plans/$(incoming().plan_id)) &&
+                existing().wallet_deposit_balance >= get(/databases/$(database)/documents/plans/$(incoming().plan_id)).data.price_pkr &&
+                incoming().wallet_deposit_balance == existing().wallet_deposit_balance - get(/databases/$(database)/documents/plans/$(incoming().plan_id)).data.price_pkr
+              ) ||
+              // Action: Cancel active plan renewal
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['plan_status']) &&
+                existing().plan_status == 'active' &&
+                incoming().plan_status == 'cancelled'
+              ) ||
+              // Action: Deduct earned balance for withdrawal request
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['withdrawable_balance']) &&
+                incoming().withdrawable_balance >= 0 &&
+                incoming().withdrawable_balance <= existing().withdrawable_balance - 200
+              )
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'info' &&
+          isEmailVerified() && isOwner(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == request.auth.uid &&
+          incoming().updated_at == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'info' &&
+          isEmailVerified() && (isOwner(userId) || isAdmin()) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().updated_at == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'updated_at']);
+        allow delete: if false;
+      }
+    }
+
+    // Membership Plans (Public Catalog, Admin Writable)
+    match /plans/{planId} {
+      allow get: if isValidId(planId);
+      allow list: if true;
+      allow create, update: if isValidId(planId) && isAdmin() &&
+        isValidPlan(incoming()) && incoming().id == planId && incoming().updated_at == request.time;
+      allow delete: if false;
+    }
+
+    // Public EasyPaisa & JazzCash Receiving Settings (Admin Writable)
+    match /payment_settings/{methodId} {
+      allow get: if isValidId(methodId);
+      allow list: if true;
+      allow create, update: if isValidId(methodId) && isAdmin() &&
+        isValidPaymentMethodSetting(incoming()) && incoming().id == methodId && incoming().updated_at == request.time;
+      allow delete: if false;
+    }
+
+    // Marketplace Tasks (Public Catalog Preview, Admin Writable)
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId);
+      allow list: if true;
+      allow create: if isValidId(taskId) && isAdmin() && isValidTask(incoming()) && incoming().created_at == request.time;
+      allow update: if isValidId(taskId) && isAdmin() && isValidTask(incoming()) && incoming().created_at == existing().created_at;
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    // Task Submissions (Owner + Admin Read, Member Create, Admin Review)
+    match /task_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
+
+      allow create: if isValidId(submissionId) && isEmailVerified() &&
+        isValidSubmission(incoming()) &&
+        incoming().user_id == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().submitted_at == request.time &&
+        exists(/databases/$(database)/documents/tasks/$(incoming().task_id)) &&
+        get(/databases/$(database)/documents/tasks/$(incoming().task_id)).data.status == 'open' &&
+        incoming().reward_pkr == get(/databases/$(database)/documents/tasks/$(incoming().task_id)).data.reward_pkr &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan_status == 'active' &&
+        (
+          get(/databases/$(database)/documents/tasks/$(incoming().task_id)).data.required_plan == 'starter' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan_id == 'premium'
+        );
+
+      allow update: if isValidId(submissionId) && isAdmin() &&
+        isValidSubmission(incoming()) &&
+        incoming().task_id == existing().task_id &&
+        incoming().user_id == existing().user_id &&
+        incoming().reward_pkr == existing().reward_pkr &&
+        incoming().submitted_at == existing().submitted_at &&
+        existing().status == 'pending' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'admin_note', 'reviewed_at']) &&
+        incoming().status in ['approved', 'rejected'] &&
+        incoming().reviewed_at == request.time;
+
+      allow delete: if false;
+    }
+
+    // Deposit Requests (Owner + Admin Read, Member Create, Admin Review)
+    match /deposit_requests/{depositId} {
+      allow get: if isValidId(depositId) && (isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
+
+      allow create: if isValidId(depositId) && isEmailVerified() &&
+        isValidDeposit(incoming()) &&
+        incoming().user_id == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().created_at == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+
+      allow update: if isValidId(depositId) && isAdmin() &&
+        isValidDeposit(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().amount_pkr == existing().amount_pkr &&
+        incoming().created_at == existing().created_at &&
+        existing().status == 'pending' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'admin_note', 'reviewed_at']) &&
+        incoming().status in ['approved', 'rejected'] &&
+        incoming().reviewed_at == request.time;
+
+      allow delete: if false;
+    }
+
+    // Withdrawal Requests (PII-sensitive wallet numbers: Owner + Admin Only)
+    match /withdrawal_requests/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
+
+      allow create: if isValidId(withdrawalId) && isEmailVerified() &&
+        isValidWithdrawal(incoming()) &&
+        incoming().user_id == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().created_at == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active' &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.withdrawable_balance ==
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.withdrawable_balance - incoming().amount_pkr;
+
+      allow update: if isValidId(withdrawalId) && isAdmin() &&
+        isValidWithdrawal(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().amount_pkr == existing().amount_pkr &&
+        incoming().created_at == existing().created_at &&
+        existing().status == 'pending' &&
+        (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'admin_note', 'reviewed_at']) &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().reviewed_at == request.time
+          ) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['method', 'account_holder_name', 'wallet_number'])
+        );
+
+      allow delete: if false;
+    }
+
+    // Financial Ledger Transactions (Immutable once written)
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
+
+      allow create: if isValidId(transactionId) && isEmailVerified() &&
+        isValidTransaction(incoming()) &&
+        incoming().created_at == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().user_id == request.auth.uid &&
+            incoming().type in ['plan_subscription', 'withdrawal_request']
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    // Notifications (Targeted User or Broadcast 'all')
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().user_id == request.auth.uid || existing().user_id == 'all'))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.user_id == request.auth.uid || resource.data.user_id == 'all')
+      );
+
+      allow create: if isValidId(notificationId) && isEmailVerified() &&
+        isValidNotification(incoming()) &&
+        incoming().created_at == request.time &&
+        (
+          isAdmin() ||
+          (incoming().user_id == request.auth.uid && incoming().type == 'membership_update')
+        );
+
+      allow update: if isValidId(notificationId) && isEmailVerified() &&
+        isValidNotification(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().type == existing().type &&
+        incoming().title == existing().title &&
+        incoming().message == existing().message &&
+        incoming().created_at == existing().created_at &&
+        (isAdmin() || existing().user_id == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['is_read']);
+
+      allow delete: if false;
+    }
+  }
+}

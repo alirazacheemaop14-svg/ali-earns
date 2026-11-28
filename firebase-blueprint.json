@@ -1,0 +1,345 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Core Ali Earns member profile, plan state, and PKR balances (no email/phone PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 6, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unique_id": { "type": "string", "minLength": 8, "maxLength": 16, "pattern": "^AE-[0-9]{5,8}$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["member", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "plan_id": { "type": "string", "enum": ["starter", "premium"] },
+        "plan_status": { "type": "string", "enum": ["none", "active", "cancelled"] },
+        "plan_subscribed_at": { "type": "string", "format": "date-time" },
+        "wallet_deposit_balance": { "type": "number" },
+        "earned_approved_total": { "type": "number" },
+        "withdrawable_balance": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "unique_id",
+        "name",
+        "role",
+        "status",
+        "plan_status",
+        "wallet_deposit_balance",
+        "earned_approved_total",
+        "withdrawable_balance",
+        "created_at"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record containing member email and Pakistani mobile number.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 6, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 14, "pattern": "^(\\+92|0)?3[0-9]{9}$" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "updated_at"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified administrator role marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 6, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "created_at"]
+    },
+    "MembershipPlan": {
+      "title": "MembershipPlan",
+      "description": "Transparent monthly service subscription tier in PKR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["starter", "premium"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tagline": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "price_pkr": { "type": "number" },
+        "billing_cycle": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "benefits": { "type": "array" },
+        "cancellation_terms": { "type": "string", "minLength": 10, "maxLength": 1000 },
+        "is_active": { "type": "number" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "tagline",
+        "price_pkr",
+        "billing_cycle",
+        "benefits",
+        "cancellation_terms",
+        "is_active",
+        "updated_at"
+      ]
+    },
+    "MarketplaceTask": {
+      "title": "MarketplaceTask",
+      "description": "Online digital task published by administrators across 6 Pakistani marketplace categories.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Data Entry",
+            "Typing Jobs",
+            "Excel Tasks",
+            "Research Tasks",
+            "Content Writing",
+            "Document Formatting"
+          ]
+        },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "instructions": { "type": "array" },
+        "reward_pkr": { "type": "number" },
+        "required_plan": { "type": "string", "enum": ["starter", "premium"] },
+        "deadline": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "category",
+        "description",
+        "instructions",
+        "reward_pkr",
+        "required_plan",
+        "deadline",
+        "status",
+        "created_at"
+      ]
+    },
+    "TaskSubmission": {
+      "title": "TaskSubmission",
+      "description": "Member proof submission for a specific marketplace task.",
+      "type": "object",
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "task_title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "task_category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "reward_pkr": { "type": "number" },
+        "user_id": { "type": "string", "minLength": 6, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "user_unique_id": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "proof_text": { "type": "string", "minLength": 15, "maxLength": 5000 },
+        "proof_attachment_name": { "type": "string", "maxLength": 200 },
+        "proof_attachment_data": { "type": "string", "maxLength": 900000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "admin_note": { "type": "string", "maxLength": 500 },
+        "submitted_at": { "type": "string", "format": "date-time" },
+        "reviewed_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "task_id",
+        "task_title",
+        "task_category",
+        "reward_pkr",
+        "user_id",
+        "user_name",
+        "user_unique_id",
+        "proof_text",
+        "status",
+        "submitted_at"
+      ]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "EasyPaisa or JazzCash PKR subscription deposit request.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "minLength": 6, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "user_unique_id": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "amount_pkr": { "type": "number" },
+        "method": { "type": "string", "enum": ["EasyPaisa", "JazzCash"] },
+        "transaction_id": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "proof_name": { "type": "string", "maxLength": 200 },
+        "proof_data": { "type": "string", "maxLength": 900000 },
+        "purpose": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "admin_note": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "reviewed_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "user_id",
+        "user_name",
+        "user_unique_id",
+        "amount_pkr",
+        "method",
+        "transaction_id",
+        "purpose",
+        "status",
+        "created_at"
+      ]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "EasyPaisa or JazzCash payout request from verified earned task rewards.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "minLength": 6, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "user_unique_id": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "amount_pkr": { "type": "number" },
+        "method": { "type": "string", "enum": ["EasyPaisa", "JazzCash"] },
+        "account_holder_name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "wallet_number": { "type": "string", "minLength": 10, "maxLength": 14, "pattern": "^(\\+92|0)?3[0-9]{9}$" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "admin_note": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "reviewed_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "user_id",
+        "user_name",
+        "user_unique_id",
+        "amount_pkr",
+        "method",
+        "account_holder_name",
+        "wallet_number",
+        "status",
+        "created_at"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable PKR financial ledger entry.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "minLength": 6, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "user_unique_id": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "deposit_approved",
+            "plan_subscription",
+            "task_reward",
+            "withdrawal_request",
+            "withdrawal_approved",
+            "withdrawal_refund"
+          ]
+        },
+        "amount_pkr": { "type": "number" },
+        "reference": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "user_id",
+        "user_name",
+        "user_unique_id",
+        "type",
+        "amount_pkr",
+        "reference",
+        "description",
+        "created_at"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Member notification for task launches, approvals, deposits, withdrawals, and memberships.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "task_new",
+            "task_approved",
+            "task_rejected",
+            "deposit_status",
+            "withdrawal_status",
+            "membership_update"
+          ]
+        },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "is_read": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "type", "title", "message", "is_read", "created_at"]
+    },
+    "PaymentMethodSetting": {
+      "title": "PaymentMethodSetting",
+      "description": "Public receiving EasyPaisa and JazzCash account settings managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["easypaisa", "jazzcash"] },
+        "method_name": { "type": "string", "enum": ["EasyPaisa", "JazzCash"] },
+        "account_title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "mobile_number": { "type": "string", "minLength": 10, "maxLength": 14, "pattern": "^(\\+92|0)?3[0-9]{9}$" },
+        "deposit_enabled": { "type": "number" },
+        "withdrawal_enabled": { "type": "number" },
+        "instructions": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "method_name",
+        "account_title",
+        "mobile_number",
+        "deposit_enabled",
+        "withdrawal_enabled",
+        "instructions",
+        "updated_at"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Member profile, active membership tier, and PKR balance totals."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII subcollection storing member email and phone number."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role lookup records."
+    },
+    "/plans/{planId}": {
+      "schema": { "$ref": "#/entities/MembershipPlan" },
+      "description": "Starter (Rs. 300) and Premium (Rs. 2,000) subscription definitions."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/MarketplaceTask" },
+      "description": "Published digital task marketplace catalog."
+    },
+    "/task_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/TaskSubmission" },
+      "description": "Member work proof submissions awaiting or past admin review."
+    },
+    "/deposit_requests/{depositId}": {
+      "schema": { "$ref": "#/entities/DepositRequest" },
+      "description": "EasyPaisa and JazzCash deposit verification requests."
+    },
+    "/withdrawal_requests/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "EasyPaisa and JazzCash payout requests from earned rewards."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "PKR ledger entries across deposits, subscriptions, rewards, and payouts."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Targeted user notifications and broadcast ('all') task announcements."
+    },
+    "/payment_settings/{methodId}": {
+      "schema": { "$ref": "#/entities/PaymentMethodSetting" },
+      "description": "EasyPaisa and JazzCash receiving account titles, numbers, and toggles."
+    }
+  }
+}
