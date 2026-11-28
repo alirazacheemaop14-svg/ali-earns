@@ -10,6 +10,7 @@
 5. **PII Isolation**: Emails, phone numbers, and withdrawal wallet numbers are never publicly readable; only `isOwner()` or `isAdmin()` may read them.
 6. **Terminal State Locking**: Once a `task_submission`, `deposit_request`, or `withdrawal_request` reaches `approved` or `rejected`, non-admin users cannot modify or reset it.
 7. **Strict Field Allowlisting & Size Bounds**: Every `create` enforces `hasAll` + `hasOnly` and bounds all string lengths (`proof_data` <= 900,000 chars) and arrays (`benefits.size() <= 12`, `instructions.size() <= 15`).
+8. **Single-Claim Referral Bonus Integrity**: Each user may have at most one `/referrals/{referredUid}` document (no self-referrals, `bonus_pkr == 200`), and transitioning `status: 'registered' -> 'rewarded'` + crediting `+200` PKR to `referrer_uid` can only happen atomically when `referredUid` transitions to `plan_status == 'active'`.
 
 ### The "Dirty Dozen" Attack Payloads (All Must Result in PERMISSION_DENIED)
 1. **Self-Admin Registration**: `POST /users/{uid}` with `{ role: "admin", earned_approved_total: 0 }`.
@@ -24,3 +25,4 @@
 10. **PII Scraping (`users/{victim}/private/info`)**: `GET /users/{victim}/private/info` as another signed-in non-admin member.
 11. **Unbounded Document ID Poisoning**: `PUT /deposit_requests/<2000-char-id>` bypassing `isValidId()`.
 12. **Email Spoofing Without Verification**: Request with `request.auth.token.email == "alirazacheemaop14@gmail.com"` and `request.auth.token.email_verified == false`.
+13. **Self-Referral & Duplicate Bonus Claim**: `POST /referrals/{uid}` with `referrer_uid == uid` or `PATCH /users/{referrerUid}` adding `+200` without atomic `referrals/{uid}` `registered -> rewarded` transition and `plan_status == 'active'`.

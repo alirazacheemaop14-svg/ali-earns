@@ -117,6 +117,7 @@ export interface WalletTransaction {
     | 'deposit_approved'
     | 'plan_subscription'
     | 'task_reward'
+    | 'referral_bonus'
     | 'withdrawal_request'
     | 'withdrawal_approved'
     | 'withdrawal_refund';
@@ -131,11 +132,32 @@ export interface WalletTransaction {
 export interface AppNotification {
   id: string;
   user_id: string;
-  type: 'task_new' | 'task_approved' | 'task_rejected' | 'deposit_status' | 'withdrawal_status' | 'membership_update';
+  type:
+    | 'task_new'
+    | 'task_approved'
+    | 'task_rejected'
+    | 'deposit_status'
+    | 'withdrawal_status'
+    | 'membership_update'
+    | 'referral_bonus';
   title: string;
   message: string;
   is_read: number;
   created_at: string;
+}
+
+export interface ReferralRecord {
+  id: string;
+  referred_uid: string;
+  referred_name: string;
+  referred_unique_id: string;
+  referrer_uid: string;
+  referrer_code: string;
+  bonus_pkr: number;
+  status: 'registered' | 'rewarded';
+  plan_id: PlanId | null;
+  created_at: string;
+  rewarded_at: string | null;
 }
 
 export interface DashboardPayload {
@@ -146,6 +168,8 @@ export interface DashboardPayload {
     walletDepositBalance: number;
     completedTasks: number;
     pendingTasks: number;
+    referralCount: number;
+    totalReferralBonus: number;
   };
   earningsSeries: Array<{
     date: string;
@@ -156,6 +180,7 @@ export interface DashboardPayload {
   transactions: WalletTransaction[];
   deposits: DepositRequest[];
   withdrawals: WithdrawalRequest[];
+  referrals: ReferralRecord[];
 }
 
 export interface PaymentMethodSetting {

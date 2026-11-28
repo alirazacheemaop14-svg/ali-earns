@@ -4,11 +4,14 @@ import {
   ArrowUpFromLine,
   Bell,
   Briefcase,
+  Check,
+  Copy,
   CreditCard,
   LayoutDashboard,
   LogOut,
   Menu,
   RefreshCw,
+  Share2,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -26,11 +29,12 @@ import { EarningsChart } from './EarningsChart';
 import { DepositsView } from './member/DepositsView';
 import { PlansView } from './member/PlansView';
 import { ProfileView } from './member/ProfileView';
+import { ReferralsView } from './member/ReferralsView';
 import { StatusText } from './member/StatusText';
 import { TasksView } from './member/TasksView';
 import { WithdrawalsView } from './member/WithdrawalsView';
 
-export type MemberTab = 'overview' | 'tasks' | 'plans' | 'deposits' | 'withdrawals' | 'profile';
+export type MemberTab = 'overview' | 'tasks' | 'plans' | 'deposits' | 'withdrawals' | 'referrals' | 'profile';
 
 interface MemberPortalProps {
   user: User;
@@ -52,6 +56,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activatingStarter, setActivatingStarter] = useState(false);
+  const [copiedQuickRef, setCopiedQuickRef] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -125,6 +130,7 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
     { id: 'plans', label: 'Membership Plans', icon: CreditCard },
     { id: 'deposits', label: 'Deposits', icon: ArrowDownToLine },
     { id: 'withdrawals', label: 'Withdrawals', icon: ArrowUpFromLine },
+    { id: 'referrals', label: 'Refer & Earn (Rs. 200)', icon: Share2 },
     { id: 'profile', label: 'Profile & Reports', icon: UserIcon },
   ];
 
@@ -423,6 +429,45 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                     </div>
                   </div>
 
+                  {/* Quick Referral Link Banner */}
+                  <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs font-semibold text-[#16A34A]">Refer &amp; Earn Rs. 200 Per Active Friend</p>
+                      <p className="mt-0.5 text-sm font-bold text-[#0B1F3A]">
+                        Share your referral link ({dashboard.user.unique_id})
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Get Rs. 200 PKR straight into your withdrawable balance when a friend joins via your link and activates a plan.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const link = `${window.location.origin}/?ref=${dashboard.user.unique_id}`;
+                            await navigator.clipboard.writeText(link);
+                            setCopiedQuickRef(true);
+                            window.setTimeout(() => setCopiedQuickRef(false), 2500);
+                          } catch {
+                            // Ignore clipboard failures
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#15803D] whitespace-nowrap cursor-pointer"
+                      >
+                        {copiedQuickRef ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedQuickRef ? 'Copied!' : 'Copy Link'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectTab('referrals')}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-[#0B1F3A] hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                      >
+                        My Referrals ({dashboard.stats.referralCount})
+                      </button>
+                    </div>
+                  </div>
+
                   {/* KPI Grid */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -643,6 +688,14 @@ export function MemberPortal({ user, initialTab = 'overview', onUserUpdated, onS
                   user={dashboard.user}
                   withdrawals={dashboard.withdrawals}
                   onRefresh={loadAll}
+                />
+              )}
+
+              {activeTab === 'referrals' && (
+                <ReferralsView
+                  user={dashboard.user}
+                  referrals={dashboard.referrals}
+                  totalReferralBonus={dashboard.stats.totalReferralBonus}
                 />
               )}
 

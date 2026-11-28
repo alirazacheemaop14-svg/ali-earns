@@ -12,17 +12,37 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import {
+  api,
+  isValidReferralCode,
+  normalizeReferralCode,
+  REFERRAL_STORAGE_KEY,
+} from '../lib/api';
 import type { User } from '../types';
 import { BrandLogo } from './BrandLogo';
 
 interface AuthViewProps {
   initialTab: 'login' | 'signup' | 'reset' | 'admin';
+  initialReferralCode?: string;
   onBack: () => void;
   onAuthenticated: (user: User, preferredPortal?: 'admin' | 'member') => void;
 }
 
-export function AuthView({ initialTab, onBack, onAuthenticated }: AuthViewProps) {
+function getInitialReferralCode(propCode?: string): string {
+  const cleanProp = normalizeReferralCode(propCode);
+  if (isValidReferralCode(cleanProp)) return cleanProp;
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = normalizeReferralCode(window.localStorage.getItem(REFERRAL_STORAGE_KEY));
+      if (isValidReferralCode(saved)) return saved;
+    } catch {
+      // Ignore storage error
+    }
+  }
+  return '';
+}
+
+export function AuthView({ initialTab, initialReferralCode, onBack, onAuthenticated }: AuthViewProps) {
   const [tab, setTab] = useState<'login' | 'signup' | 'reset' | 'admin'>(initialTab);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +56,7 @@ export function AuthView({ initialTab, onBack, onAuthenticated }: AuthViewProps)
   // Member Sign Up extra fields
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [referralCode, setReferralCode] = useState(() => getInitialReferralCode(initialReferralCode));
 
   // Pending Email Verification state
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
@@ -73,6 +94,7 @@ export function AuthView({ initialTab, onBack, onAuthenticated }: AuthViewProps)
         email,
         phone,
         password,
+        referralCode,
       });
       setPendingVerificationEmail(res.email);
       setNotice('Verification link sent! Please check your email inbox (and Spam folder).');
@@ -202,7 +224,7 @@ export function AuthView({ initialTab, onBack, onAuthenticated }: AuthViewProps)
     setError(null);
     setLoading(true);
     try {
-      const res = await api.completeOnboarding({ name: fullName, phone });
+      const res = await api.completeOnboarding({ name: fullName, phone, referralCode });
       onAuthenticated(
         res.user,
         tab === 'admin' && res.user.role === 'admin' ? 'admin' : res.user.role === 'admin' ? 'admin' : 'member'
@@ -441,6 +463,25 @@ export function AuthView({ initialTab, onBack, onAuthenticated }: AuthViewProps)
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Referral Code <span className="font-normal text-slate-400">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={16}
+                  value={referralCode}
+                  onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. AE-12345"
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono uppercase focus:border-[#0B1F3A] focus:outline-none"
+                />
+                {referralCode && (
+                  <p className="mt-1 text-[11px] text-[#16A34A]">
+                    Invited by <span className="font-mono font-semibold">{referralCode}</span>
+                  </p>
+                )}
               </div>
 
               <button

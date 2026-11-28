@@ -27,6 +27,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidReferralCode(code) {
+      return code is string && code.size() >= 8 && code.size() <= 16 && code.matches('^AE-[0-9]{5,8}$');
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -67,8 +71,7 @@ service cloud.firestore {
           'withdrawable_balance', 'created_at'
         ]) &&
         isValidId(data.uid) &&
-        data.unique_id is string && data.unique_id.size() >= 8 && data.unique_id.size() <= 16 &&
-        data.unique_id.matches('^AE-[0-9]{5,8}$') &&
+        isValidReferralCode(data.unique_id) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
         data.role in ['member', 'admin'] &&
         data.status in ['active', 'suspended'] &&
@@ -171,7 +174,7 @@ service cloud.firestore {
         data.reward_pkr is number && data.reward_pkr >= 20 && data.reward_pkr <= 50000 &&
         isValidId(data.user_id) &&
         data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
-        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        isValidReferralCode(data.user_unique_id) &&
         data.proof_text is string && data.proof_text.size() >= 15 && data.proof_text.size() <= 5000 &&
         (!('proof_attachment_name' in data) || data.proof_attachment_name == null || (data.proof_attachment_name is string && data.proof_attachment_name.size() <= 200)) &&
         (!('proof_attachment_data' in data) || data.proof_attachment_data == null || (data.proof_attachment_data is string && data.proof_attachment_data.size() <= 900000)) &&
@@ -193,7 +196,7 @@ service cloud.firestore {
         ]) &&
         isValidId(data.user_id) &&
         data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
-        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        isValidReferralCode(data.user_unique_id) &&
         data.amount_pkr is number && data.amount_pkr >= 100 && data.amount_pkr <= 50000 &&
         data.method in ['EasyPaisa', 'JazzCash'] &&
         data.transaction_id is string && data.transaction_id.size() >= 3 && data.transaction_id.size() <= 64 &&
@@ -218,7 +221,7 @@ service cloud.firestore {
         ]) &&
         isValidId(data.user_id) &&
         data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
-        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        isValidReferralCode(data.user_unique_id) &&
         data.amount_pkr is number && data.amount_pkr >= 200 && data.amount_pkr <= 100000 &&
         data.method in ['EasyPaisa', 'JazzCash'] &&
         data.account_holder_name is string && data.account_holder_name.size() >= 2 && data.account_holder_name.size() <= 80 &&
@@ -240,10 +243,10 @@ service cloud.firestore {
         ]) &&
         isValidId(data.user_id) &&
         data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 80 &&
-        data.user_unique_id is string && data.user_unique_id.size() >= 8 && data.user_unique_id.size() <= 16 &&
+        isValidReferralCode(data.user_unique_id) &&
         data.type in [
           'deposit_approved', 'plan_subscription', 'task_reward',
-          'withdrawal_request', 'withdrawal_approved', 'withdrawal_refund'
+          'referral_bonus', 'withdrawal_request', 'withdrawal_approved', 'withdrawal_refund'
         ] &&
         data.amount_pkr is number && data.amount_pkr >= 0 && data.amount_pkr <= 500000 &&
         data.reference is string && data.reference.size() >= 2 && data.reference.size() <= 80 &&
@@ -257,12 +260,43 @@ service cloud.firestore {
         isValidId(data.user_id) &&
         data.type in [
           'task_new', 'task_approved', 'task_rejected',
-          'deposit_status', 'withdrawal_status', 'membership_update'
+          'deposit_status', 'withdrawal_status', 'membership_update', 'referral_bonus'
         ] &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
         data.message is string && data.message.size() >= 5 && data.message.size() <= 500 &&
         data.is_read in [0, 1] &&
         data.created_at is timestamp;
+    }
+
+    function isValidReferralCodeDoc(data) {
+      return data.keys().hasAll(['code', 'uid', 'owner_name', 'created_at']) &&
+        data.keys().hasOnly(['code', 'uid', 'owner_name', 'created_at']) &&
+        isValidReferralCode(data.code) &&
+        isValidId(data.uid) &&
+        data.owner_name is string && data.owner_name.size() >= 2 && data.owner_name.size() <= 80 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidReferralRecord(data) {
+      return data.keys().hasAll([
+          'referred_uid', 'referred_name', 'referred_unique_id',
+          'referrer_uid', 'referrer_code', 'bonus_pkr', 'status', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'referred_uid', 'referred_name', 'referred_unique_id',
+          'referrer_uid', 'referrer_code', 'bonus_pkr', 'status',
+          'plan_id', 'created_at', 'rewarded_at'
+        ]) &&
+        isValidId(data.referred_uid) &&
+        data.referred_name is string && data.referred_name.size() >= 2 && data.referred_name.size() <= 80 &&
+        isValidReferralCode(data.referred_unique_id) &&
+        isValidId(data.referrer_uid) &&
+        isValidReferralCode(data.referrer_code) &&
+        data.bonus_pkr is number && data.bonus_pkr == 200 &&
+        data.status in ['registered', 'rewarded'] &&
+        (!('plan_id' in data) || data.plan_id == null || data.plan_id in ['starter', 'premium']) &&
+        data.created_at is timestamp &&
+        (!('rewarded_at' in data) || data.rewarded_at == null || data.rewarded_at is timestamp);
     }
 
     // ---------- Collection Rules ----------
@@ -282,10 +316,68 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Referral Code Directory (Single-code lookup only, no PII, no non-admin listing)
+    match /referral_codes/{code} {
+      allow get: if isValidReferralCode(code) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidReferralCode(code) && isEmailVerified() &&
+        isValidReferralCodeDoc(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().code == code &&
+        incoming().created_at == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.unique_id == code;
+      allow update, delete: if false;
+    }
+
+    // Referral Records (One per referred user; single-claim Rs. 200 bonus on plan activation)
+    match /referrals/{referredUid} {
+      allow get: if isValidId(referredUid) && (
+        (isSignedIn() && (referredUid == request.auth.uid || existing().referrer_uid == request.auth.uid)) ||
+        isAdmin()
+      );
+      allow list: if (isSignedIn() && (resource.data.referrer_uid == request.auth.uid || resource.data.referred_uid == request.auth.uid)) || isAdmin();
+
+      allow create: if isValidId(referredUid) && isEmailVerified() && isOwner(referredUid) &&
+        isValidReferralRecord(incoming()) &&
+        incoming().referred_uid == request.auth.uid &&
+        incoming().referrer_uid != request.auth.uid &&
+        incoming().status == 'registered' &&
+        (!('plan_id' in incoming()) || incoming().plan_id == null) &&
+        (!('rewarded_at' in incoming()) || incoming().rewarded_at == null) &&
+        incoming().created_at == request.time &&
+        exists(/databases/$(database)/documents/referral_codes/$(incoming().referrer_code)) &&
+        get(/databases/$(database)/documents/referral_codes/$(incoming().referrer_code)).data.uid == incoming().referrer_uid;
+
+      allow update: if isValidId(referredUid) && isEmailVerified() &&
+        isValidReferralRecord(incoming()) &&
+        incoming().referred_uid == existing().referred_uid &&
+        incoming().referred_name == existing().referred_name &&
+        incoming().referred_unique_id == existing().referred_unique_id &&
+        incoming().referrer_uid == existing().referrer_uid &&
+        incoming().referrer_code == existing().referrer_code &&
+        incoming().bonus_pkr == existing().bonus_pkr &&
+        incoming().created_at == existing().created_at &&
+        existing().status == 'registered' &&
+        incoming().status == 'rewarded' &&
+        incoming().plan_id in ['starter', 'premium'] &&
+        incoming().rewarded_at == request.time &&
+        (
+          (
+            isOwner(referredUid) &&
+            get(/databases/$(database)/documents/users/$(referredUid)).data.plan_status != 'active' &&
+            getAfter(/databases/$(database)/documents/users/$(referredUid)).data.plan_status == 'active'
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if false;
+    }
+
     // Users Collection (PII isolated in /private subcollection)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow list: if (isSignedIn() && resource.data.uid == request.auth.uid) || isAdmin();
 
       allow create: if isValidId(userId) && isEmailVerified() && isOwner(userId) &&
         isValidUserProfile(incoming()) &&
@@ -304,7 +396,6 @@ service cloud.firestore {
         incoming().unique_id == existing().unique_id &&
         incoming().created_at == existing().created_at &&
         (
-          isAdmin() ||
           (
             isOwner(userId) &&
             existing().status == 'active' &&
@@ -339,7 +430,22 @@ service cloud.firestore {
                 incoming().withdrawable_balance <= existing().withdrawable_balance - 200
               )
             )
-          )
+          ) ||
+          // Action: Credit Rs. 200 referral bonus atomically when referred user activates a plan
+          (
+            request.auth.uid != userId &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['earned_approved_total', 'withdrawable_balance']) &&
+            incoming().earned_approved_total == existing().earned_approved_total + 200 &&
+            incoming().withdrawable_balance == existing().withdrawable_balance + 200 &&
+            get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrer_uid == userId &&
+            get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.status == 'registered' &&
+            getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.status == 'rewarded' &&
+            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan_status == 'active'
+          ) ||
+          isAdmin()
         );
 
       allow delete: if false;
@@ -493,11 +599,18 @@ service cloud.firestore {
         isValidTransaction(incoming()) &&
         incoming().created_at == request.time &&
         (
-          isAdmin() ||
           (
             incoming().user_id == request.auth.uid &&
             incoming().type in ['plan_subscription', 'withdrawal_request']
-          )
+          ) ||
+          (
+            incoming().type == 'referral_bonus' &&
+            incoming().amount_pkr == 200 &&
+            get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrer_uid == incoming().user_id &&
+            get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.status == 'registered' &&
+            getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.status == 'rewarded'
+          ) ||
+          isAdmin()
         );
 
       allow update, delete: if false;
@@ -517,8 +630,14 @@ service cloud.firestore {
         isValidNotification(incoming()) &&
         incoming().created_at == request.time &&
         (
-          isAdmin() ||
-          (incoming().user_id == request.auth.uid && incoming().type == 'membership_update')
+          (incoming().user_id == request.auth.uid && incoming().type == 'membership_update') ||
+          (
+            incoming().type == 'referral_bonus' &&
+            get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrer_uid == incoming().user_id &&
+            get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.status == 'registered' &&
+            getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.status == 'rewarded'
+          ) ||
+          isAdmin()
         );
 
       allow update: if isValidId(notificationId) && isEmailVerified() &&

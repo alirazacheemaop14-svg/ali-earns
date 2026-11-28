@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { api } from './lib/api';
+import { api, isValidReferralCode, normalizeReferralCode, REFERRAL_STORAGE_KEY } from './lib/api';
 import { auth } from './lib/firebase';
 import type { MarketplaceTask, MembershipPlan, PaymentMethodSetting, User } from './types';
 import { AdminPortal } from './components/AdminPortal';
@@ -14,8 +14,31 @@ type Screen =
   | { view: 'auth'; tab: 'login' | 'signup' | 'reset' | 'admin'; nextMemberTab?: MemberTab }
   | { view: 'portal'; initialMemberTab?: MemberTab; portalMode?: 'admin' | 'member' };
 
+function readInitialReferralFromUrl(): { code: string; fromQuery: boolean } {
+  if (typeof window === 'undefined') return { code: '', fromQuery: false };
+  const params = new URLSearchParams(window.location.search);
+  const rawQuery = normalizeReferralCode(params.get('ref'));
+  if (isValidReferralCode(rawQuery)) {
+    try {
+      window.localStorage.setItem(REFERRAL_STORAGE_KEY, rawQuery);
+    } catch {
+      // Ignore storage error
+    }
+    return { code: rawQuery, fromQuery: true };
+  }
+  try {
+    const saved = normalizeReferralCode(window.localStorage.getItem(REFERRAL_STORAGE_KEY));
+    return { code: isValidReferralCode(saved) ? saved : '', fromQuery: false };
+  } catch {
+    return { code: '', fromQuery: false };
+  }
+}
+
 function AppContent() {
-  const [screen, setScreen] = useState<Screen>({ view: 'landing' });
+  const [{ code: initialRefCode, fromQuery }] = useState(readInitialReferralFromUrl);
+  const [screen, setScreen] = useState<Screen>(() =>
+    fromQuery ? { view: 'auth', tab: 'signup' } : { view: 'landing' }
+  );
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
@@ -112,6 +135,7 @@ function AppContent() {
     return (
       <AuthView
         initialTab={screen.tab}
+        initialReferralCode={initialRefCode}
         onBack={() => setScreen({ view: 'landing' })}
         onAuthenticated={handleAuthenticated}
       />

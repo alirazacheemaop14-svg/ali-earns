@@ -32,6 +32,7 @@ import type {
   MembershipPlan,
   PaymentMethodSetting,
   PlanId,
+  ReferralRecord,
   TaskCategory,
   TaskSubmission,
   User,
@@ -41,6 +42,8 @@ import type {
 import { auth, db, googleAuthProvider, handleFirestoreError, OperationType } from './firebase';
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'alirazacheemaop14@gmail.com';
+export const REFERRAL_BONUS_PKR = 200;
+export const REFERRAL_STORAGE_KEY = 'ali_earns_ref';
 
 const DEFAULT_PLANS: MembershipPlan[] = [
   {
@@ -219,6 +222,49 @@ export function normalizePhone(phone: string): string {
 export function isValidPakistanPhone(phone: string): boolean {
   const clean = normalizePhone(phone);
   return /^(\+92|0)?3\d{9}$/.test(clean);
+}
+
+export function normalizeReferralCode(code?: string | null): string {
+  return (code || '').trim().toUpperCase();
+}
+
+export function isValidReferralCode(code: string): boolean {
+  return /^AE-[0-9]{5,8}$/.test(code);
+}
+
+function parsePendingProfile(
+  rawDisplayName: string | null
+): { name: string; phone: string; referralCode?: string } | null {
+  if (!rawDisplayName || !rawDisplayName.includes('|')) return null;
+  const parts = rawDisplayName.split('|');
+  const savedName = (parts[0] || '').trim();
+  const savedPhone = (parts[1] || '').trim();
+  const savedRef = normalizeReferralCode(parts[2]);
+  if (!savedName || !savedPhone || !isValidPakistanPhone(savedPhone)) return null;
+  return {
+    name: savedName,
+    phone: savedPhone,
+    referralCode: isValidReferralCode(savedRef) ? savedRef : undefined,
+  };
+}
+
+function getStoredReferralCode(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = normalizeReferralCode(window.localStorage.getItem(REFERRAL_STORAGE_KEY));
+    return isValidReferralCode(raw) ? raw : '';
+  } catch {
+    return '';
+  }
+}
+
+function clearStoredReferralCode(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(REFERRAL_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures
+  }
 }
 
 function requireUid(): string {
@@ -532,8 +578,9 @@ export const api = {
     email: string;
     phone: string;
     password: string;
+    referralCode?: string;
   }): Promise<{ status: 'needs_verification'; email: string }> {
-    const cleanName = body.name.trim();
+    const cleanName = body.name.replace(/\|/g, ' ').trim();
     if (cleanName.length < 2 || cleanName.length > 80) {
       throw new Error('Full name must be between 2 and 80 characters.');
     }
@@ -548,10 +595,17 @@ export const api = {
     if (body.password.length < 8 || body.password.length > 128) {
       throw new Error('Password must be between 8 and 128 characters.');
     }
+    const cleanRef = normalizeReferralCode(body.referralCode);
+    if (cleanRef && !isValidReferralCode(cleanRef)) {
+      throw new Error('Referral code must look like AE-12345 (or leave blank).');
+    }
 
     try {
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, body.password);
-      await updateProfile(cred.user, { displayName: `${cleanName}|${cleanPhone}` });
+      const encodedProfile = cleanRef
+        ? `${cleanName}|${cleanPhone}|${cleanRef}`
+        : `${cleanName}|${cleanPhone}`;
+      await updateProfile(cred.user, { displayName: encodedProfile });
       await sendEmailVerification(cred.user);
       return { status: 'needs_verification', email: cleanEmail };
     } catch (err) {
@@ -596,14 +650,11 @@ export const api = {
 
     let existing = await hydrateUser(cred.user.uid);
     if (!existing) {
-      const rawDisplay = cred.user.displayName || '';
-      if (rawDisplay.includes('|')) {
-        const [savedName, savedPhone] = rawDisplay.split('|');
-        if (savedName && savedPhone && isValidPakistanPhone(savedPhone)) {
-          const created = await api.completeOnboarding({ name: savedName, phone: savedPhone });
-          await updateProfile(cred.user, { displayName: savedName }).catch(() => undefined);
-          existing = created.user;
-        }
+      const parsed = parsePendingProfile(cred.user.displayName);
+      if (parsed) {
+        const created = await api.completeOnboarding(parsed);
+        await updateProfile(cred.user, { displayName: parsed.name }).catch(() => undefined);
+        existing = created.user;
       }
     }
 
@@ -660,14 +711,11 @@ export const api = {
 
     let existing = await hydrateUser(fbUser.uid);
     if (!existing) {
-      const rawDisplay = fbUser.displayName || '';
-      if (rawDisplay.includes('|')) {
-        const [savedName, savedPhone] = rawDisplay.split('|');
-        if (savedName && savedPhone && isValidPakistanPhone(savedPhone)) {
-          const created = await api.completeOnboarding({ name: savedName, phone: savedPhone });
-          await updateProfile(fbUser, { displayName: savedName }).catch(() => undefined);
-          existing = created.user;
-        }
+      const parsed = parsePendingProfile(fbUser.displayName);
+      if (parsed) {
+        const created = await api.completeOnboarding(parsed);
+        await updateProfile(fbUser, { displayName: parsed.name }).catch(() => undefined);
+        existing = created.user;
       }
     }
 
@@ -705,12 +753,12 @@ export const api = {
     }
   },
 
-  async completeOnboarding(body: { name: string; phone: string }): Promise<{ user: User }> {
+  async completeOnboarding(body: { name: string; phone: string; referralCode?: string }): Promise<{ user: User }> {
     const fbUser = auth.currentUser;
     if (!fbUser || !fbUser.email) {
       throw new Error('Please sign in first.');
     }
-    const cleanName = body.name.trim();
+    const cleanName = body.name.replace(/\|/g, ' ').trim();
     if (cleanName.length < 2 || cleanName.length > 80) {
       throw new Error('Full name must be between 2 and 80 characters.');
     }
@@ -731,7 +779,17 @@ export const api = {
       return { user: existing };
     }
 
-    const uniqueId = generateUniqueMemberId();
+    let uniqueId = generateUniqueMemberId();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const codeSnap = await getDoc(doc(db, 'referral_codes', uniqueId));
+        if (!codeSnap.exists()) break;
+        uniqueId = generateUniqueMemberId();
+      } catch {
+        break;
+      }
+    }
+
     try {
       const batch = writeBatch(db);
       batch.set(doc(db, 'users', uid), {
@@ -768,9 +826,67 @@ export const api = {
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
     }
 
+    // Register member's own referral code directory record (users/{uid} must exist first)
+    try {
+      await setDoc(doc(db, 'referral_codes', uniqueId), {
+        code: uniqueId,
+        uid,
+        owner_name: cleanName,
+        created_at: serverTimestamp(),
+      });
+    } catch {
+      // Non-fatal; ensureMyReferralCode retries on dashboard load
+    }
+
+    // Link referral record if signed up with a valid referrer code
+    const candidateRef = normalizeReferralCode(body.referralCode) || getStoredReferralCode();
+    if (candidateRef && isValidReferralCode(candidateRef) && candidateRef !== uniqueId) {
+      try {
+        const refCodeSnap = await getDoc(doc(db, 'referral_codes', candidateRef));
+        if (refCodeSnap.exists()) {
+          const referrerUid = String(refCodeSnap.data().uid || '');
+          if (referrerUid && referrerUid !== uid) {
+            await setDoc(doc(db, 'referrals', uid), {
+              referred_uid: uid,
+              referred_name: cleanName,
+              referred_unique_id: uniqueId,
+              referrer_uid: referrerUid,
+              referrer_code: candidateRef,
+              bonus_pkr: REFERRAL_BONUS_PKR,
+              status: 'registered',
+              plan_id: null,
+              created_at: serverTimestamp(),
+              rewarded_at: null,
+            });
+          }
+        }
+      } catch {
+        // Non-fatal: do not block account onboarding if referral linking fails
+      }
+    }
+    clearStoredReferralCode();
+
     const created = await hydrateUser(uid);
     if (!created) throw new Error('Failed to load created profile.');
     return { user: created };
+  },
+
+  async ensureMyReferralCode(user: User): Promise<void> {
+    if (!isValidReferralCode(user.unique_id)) return;
+    try {
+      const codeRef = doc(db, 'referral_codes', user.unique_id);
+      const snap = await getDoc(codeRef);
+      if (!snap.exists()) {
+        await setDoc(codeRef, {
+          code: user.unique_id,
+          uid: user.uid,
+          owner_name: user.name,
+          created_at: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Ignore transient lookup/write issues
+    }
   },
 
   async signOutSession(): Promise<void> {
@@ -791,11 +907,11 @@ export const api = {
       await ensureAdminDocAndCatalog(fbUser.uid, fbUser.email);
     }
     let existing = await hydrateUser(fbUser.uid);
-    if (!existing && fbUser.displayName?.includes('|')) {
-      const [savedName, savedPhone] = fbUser.displayName.split('|');
-      if (savedName && savedPhone && isValidPakistanPhone(savedPhone)) {
-        const created = await api.completeOnboarding({ name: savedName, phone: savedPhone });
-        await updateProfile(fbUser, { displayName: savedName }).catch(() => undefined);
+    if (!existing) {
+      const parsed = parsePendingProfile(fbUser.displayName);
+      if (parsed) {
+        const created = await api.completeOnboarding(parsed);
+        await updateProfile(fbUser, { displayName: parsed.name }).catch(() => undefined);
         existing = created.user;
       }
     }
@@ -835,17 +951,22 @@ export const api = {
     const user = await hydrateUser(uid);
     if (!user) throw new Error('Member profile not found.');
 
+    // Ensure existing members have a /referral_codes/{unique_id} doc so their referral link works
+    void api.ensureMyReferralCode(user);
+
     let submissions: TaskSubmission[] = [];
     let deposits: DepositRequest[] = [];
     let withdrawals: WithdrawalRequest[] = [];
     let transactions: WalletTransaction[] = [];
+    let referrals: ReferralRecord[] = [];
 
     try {
-      const [subSnap, depSnap, wdrSnap, txSnap] = await Promise.all([
+      const [subSnap, depSnap, wdrSnap, txSnap, refSnap] = await Promise.all([
         getDocs(query(collection(db, 'task_submissions'), where('user_id', '==', uid))),
         getDocs(query(collection(db, 'deposit_requests'), where('user_id', '==', uid))),
         getDocs(query(collection(db, 'withdrawal_requests'), where('user_id', '==', uid))),
         getDocs(query(collection(db, 'transactions'), where('user_id', '==', uid))),
+        getDocs(query(collection(db, 'referrals'), where('referrer_uid', '==', uid))),
       ]);
 
       submissions = subSnap.docs.map((d) => {
@@ -919,12 +1040,34 @@ export const api = {
           };
         })
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+      referrals = refSnap.docs
+        .map((d) => {
+          const x = d.data();
+          return {
+            id: d.id,
+            referred_uid: String(x.referred_uid),
+            referred_name: String(x.referred_name),
+            referred_unique_id: String(x.referred_unique_id),
+            referrer_uid: String(x.referrer_uid),
+            referrer_code: String(x.referrer_code),
+            bonus_pkr: Number(x.bonus_pkr || REFERRAL_BONUS_PKR),
+            status: (x.status as 'registered' | 'rewarded') || 'registered',
+            plan_id: (x.plan_id as PlanId | null) || null,
+            created_at: toIso(x.created_at),
+            rewarded_at: toNullableIso(x.rewarded_at),
+          };
+        })
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'dashboard');
     }
 
     const completedTasks = submissions.filter((s) => s.status === 'approved').length;
     const pendingTasks = submissions.filter((s) => s.status === 'pending').length;
+    const rewardedReferrals = referrals.filter((r) => r.status === 'rewarded');
+    const referralCount = rewardedReferrals.length;
+    const totalReferralBonus = rewardedReferrals.reduce((acc, r) => acc + r.bonus_pkr, 0);
 
     const earningsSeries: DashboardPayload['earningsSeries'] = [];
     for (let offset = 6; offset >= 0; offset--) {
@@ -933,7 +1076,7 @@ export const api = {
       const dayIso = d.toISOString().slice(0, 10);
       const label = d.toLocaleDateString('en-PK', { month: 'short', day: 'numeric' });
       const earned = transactions
-        .filter((t) => t.type === 'task_reward' && t.created_at.slice(0, 10) === dayIso)
+        .filter((t) => (t.type === 'task_reward' || t.type === 'referral_bonus') && t.created_at.slice(0, 10) === dayIso)
         .reduce((acc, t) => acc + t.amount_pkr, 0);
       const withdrawn = transactions
         .filter((t) => t.type === 'withdrawal_approved' && t.created_at.slice(0, 10) === dayIso)
@@ -949,11 +1092,14 @@ export const api = {
         walletDepositBalance: user.wallet_deposit_balance,
         completedTasks,
         pendingTasks,
+        referralCount,
+        totalReferralBonus,
       },
       earningsSeries,
       transactions,
       deposits,
       withdrawals,
+      referrals,
     };
   },
 
@@ -1077,7 +1223,8 @@ export const api = {
       await runTransaction(db, async (tx) => {
         const userRef = doc(db, 'users', uid);
         const planRef = doc(db, 'plans', planId);
-        const [uSnap, pSnap] = await Promise.all([tx.get(userRef), tx.get(planRef)]);
+        const refDocRef = doc(db, 'referrals', uid);
+        const [uSnap, pSnap, refSnap] = await Promise.all([tx.get(userRef), tx.get(planRef), tx.get(refDocRef)]);
         if (!uSnap.exists()) throw new Error('Member profile not found.');
         if (!pSnap.exists()) throw new Error('Membership plan not initialized yet. Ask administrator to sign in.');
 
@@ -1090,6 +1237,14 @@ export const api = {
             `Insufficient approved deposit balance. Deposit at least Rs. ${price.toLocaleString('en-PK')} PKR via EasyPaisa or JazzCash first.`
           );
         }
+
+        const shouldRewardReferrer =
+          u.plan_status !== 'active' &&
+          refSnap.exists() &&
+          refSnap.data().status === 'registered';
+        const referrerUid = shouldRewardReferrer ? String(refSnap.data().referrer_uid || '') : '';
+        const referrerRef = referrerUid ? doc(db, 'users', referrerUid) : null;
+        const referrerSnap = referrerRef ? await tx.get(referrerRef) : null;
 
         tx.update(userRef, {
           plan_id: planId,
@@ -1119,6 +1274,37 @@ export const api = {
           is_read: 0,
           created_at: serverTimestamp(),
         });
+
+        if (shouldRewardReferrer && referrerRef && referrerSnap && referrerSnap.exists() && referrerSnap.data().status === 'active') {
+          const rUser = referrerSnap.data();
+          tx.update(refDocRef, {
+            status: 'rewarded',
+            plan_id: planId,
+            rewarded_at: serverTimestamp(),
+          });
+          tx.update(referrerRef, {
+            earned_approved_total: Number(rUser.earned_approved_total || 0) + REFERRAL_BONUS_PKR,
+            withdrawable_balance: Number(rUser.withdrawable_balance || 0) + REFERRAL_BONUS_PKR,
+          });
+          tx.set(doc(collection(db, 'transactions')), {
+            user_id: referrerUid,
+            user_name: String(rUser.name),
+            user_unique_id: String(rUser.unique_id),
+            type: 'referral_bonus',
+            amount_pkr: REFERRAL_BONUS_PKR,
+            reference: `REF-${String(u.unique_id)}`,
+            description: `Rs. ${REFERRAL_BONUS_PKR} referral bonus from ${String(u.name)} (${String(u.unique_id)}) activating ${String(p.name)}`,
+            created_at: serverTimestamp(),
+          });
+          tx.set(doc(collection(db, 'notifications')), {
+            user_id: referrerUid,
+            type: 'referral_bonus',
+            title: 'Rs. 200 Referral Bonus Credited!',
+            message: `${String(u.name)} (${String(u.unique_id)}) activated ${String(p.name)} using your referral link. Rs. ${REFERRAL_BONUS_PKR} PKR has been added to your withdrawable balance.`,
+            is_read: 0,
+            created_at: serverTimestamp(),
+          });
+        }
       });
     } catch (err) {
       if (err instanceof Error && err.message.startsWith('Insufficient')) throw err;
@@ -1720,7 +1906,8 @@ export const api = {
         const dep = depSnap.data();
         if (dep.status !== 'pending') throw new Error('Deposit has already been reviewed.');
 
-        const userRef = doc(db, 'users', String(dep.user_id));
+        const targetUid = String(dep.user_id);
+        const userRef = doc(db, 'users', targetUid);
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists()) throw new Error('Member not found.');
         const u = userSnap.data();
@@ -1733,6 +1920,29 @@ export const api = {
         const amount = Number(dep.amount_pkr || 0);
         const newDepositBalance = Number(u.wallet_deposit_balance || 0) + amount;
 
+        const planPrice =
+          planSnap && planSnap.exists()
+            ? Number(planSnap.data().price_pkr)
+            : intendedPlanId === 'premium'
+              ? 2000
+              : 300;
+        const planName =
+          planSnap && planSnap.exists()
+            ? String(planSnap.data().name)
+            : intendedPlanId === 'premium'
+              ? 'Premium Plan'
+              : 'Starter Plan';
+
+        const shouldAutoActivate = Boolean(decision === 'approved' && intendedPlanId && newDepositBalance >= planPrice);
+
+        const refDocRef = doc(db, 'referrals', targetUid);
+        const refSnap = shouldAutoActivate && u.plan_status !== 'active' ? await tx.get(refDocRef) : null;
+        const refData = refSnap && refSnap.exists() ? refSnap.data() : null;
+        const shouldRewardReferrer = Boolean(refData && refData.status === 'registered');
+        const referrerUid = shouldRewardReferrer && refData ? String(refData.referrer_uid || '') : '';
+        const referrerRef = referrerUid ? doc(db, 'users', referrerUid) : null;
+        const referrerSnap = referrerRef ? await tx.get(referrerRef) : null;
+
         tx.update(depRef, {
           status: decision,
           admin_note: adminNote.trim() || null,
@@ -1740,21 +1950,6 @@ export const api = {
         });
 
         if (decision === 'approved') {
-          const planPrice =
-            planSnap && planSnap.exists()
-              ? Number(planSnap.data().price_pkr)
-              : intendedPlanId === 'premium'
-                ? 2000
-                : 300;
-          const planName =
-            planSnap && planSnap.exists()
-              ? String(planSnap.data().name)
-              : intendedPlanId === 'premium'
-                ? 'Premium Plan'
-                : 'Starter Plan';
-
-          const shouldAutoActivate = Boolean(intendedPlanId && newDepositBalance >= planPrice);
-
           if (shouldAutoActivate && intendedPlanId) {
             autoActivatedPlan = intendedPlanId;
             tx.update(userRef, {
@@ -1770,7 +1965,7 @@ export const api = {
           }
 
           tx.set(doc(collection(db, 'transactions')), {
-            user_id: String(dep.user_id),
+            user_id: targetUid,
             user_name: String(u.name),
             user_unique_id: String(u.unique_id),
             type: 'deposit_approved',
@@ -1782,7 +1977,7 @@ export const api = {
 
           if (shouldAutoActivate && intendedPlanId) {
             tx.set(doc(collection(db, 'transactions')), {
-              user_id: String(dep.user_id),
+              user_id: targetUid,
               user_name: String(u.name),
               user_unique_id: String(u.unique_id),
               type: 'plan_subscription',
@@ -1791,10 +1986,41 @@ export const api = {
               description: `Activated ${planName} monthly service subscription`,
               created_at: serverTimestamp(),
             });
+
+            if (shouldRewardReferrer && referrerRef && referrerSnap && referrerSnap.exists() && referrerSnap.data().status === 'active') {
+              const rUser = referrerSnap.data();
+              tx.update(refDocRef, {
+                status: 'rewarded',
+                plan_id: intendedPlanId,
+                rewarded_at: serverTimestamp(),
+              });
+              tx.update(referrerRef, {
+                earned_approved_total: Number(rUser.earned_approved_total || 0) + REFERRAL_BONUS_PKR,
+                withdrawable_balance: Number(rUser.withdrawable_balance || 0) + REFERRAL_BONUS_PKR,
+              });
+              tx.set(doc(collection(db, 'transactions')), {
+                user_id: referrerUid,
+                user_name: String(rUser.name),
+                user_unique_id: String(rUser.unique_id),
+                type: 'referral_bonus',
+                amount_pkr: REFERRAL_BONUS_PKR,
+                reference: `REF-${String(u.unique_id)}`,
+                description: `Rs. ${REFERRAL_BONUS_PKR} referral bonus from ${String(u.name)} (${String(u.unique_id)}) activating ${planName}`,
+                created_at: serverTimestamp(),
+              });
+              tx.set(doc(collection(db, 'notifications')), {
+                user_id: referrerUid,
+                type: 'referral_bonus',
+                title: 'Rs. 200 Referral Bonus Credited!',
+                message: `${String(u.name)} (${String(u.unique_id)}) activated ${planName} using your referral link. Rs. ${REFERRAL_BONUS_PKR} PKR has been added to your withdrawable balance.`,
+                is_read: 0,
+                created_at: serverTimestamp(),
+              });
+            }
           }
 
           tx.set(doc(collection(db, 'notifications')), {
-            user_id: String(dep.user_id),
+            user_id: targetUid,
             type: shouldAutoActivate ? 'membership_update' : 'deposit_status',
             title: shouldAutoActivate ? `Deposit Approved & ${planName} Activated` : 'Deposit Approved',
             message: shouldAutoActivate
@@ -1805,7 +2031,7 @@ export const api = {
           });
         } else {
           tx.set(doc(collection(db, 'notifications')), {
-            user_id: String(dep.user_id),
+            user_id: targetUid,
             type: 'deposit_status',
             title: 'Deposit Rejected',
             message: `Your ${String(dep.method)} deposit of Rs. ${amount.toLocaleString('en-PK')} PKR was rejected.${adminNote.trim() ? ` Note: ${adminNote.trim()}` : ''}`,
@@ -1826,7 +2052,8 @@ export const api = {
       await runTransaction(db, async (tx) => {
         const userRef = doc(db, 'users', userId);
         const planRef = doc(db, 'plans', planId);
-        const [uSnap, pSnap] = await Promise.all([tx.get(userRef), tx.get(planRef)]);
+        const refDocRef = doc(db, 'referrals', userId);
+        const [uSnap, pSnap, refSnap] = await Promise.all([tx.get(userRef), tx.get(planRef), tx.get(refDocRef)]);
         if (!uSnap.exists()) throw new Error('Member not found.');
         const u = uSnap.data();
 
@@ -1843,6 +2070,14 @@ export const api = {
             `Member needs at least Rs. ${planPrice.toLocaleString('en-PK')} PKR approved deposit balance (current: Rs. ${currentBal.toLocaleString('en-PK')}).`
           );
         }
+
+        const shouldRewardReferrer =
+          u.plan_status !== 'active' &&
+          refSnap.exists() &&
+          refSnap.data().status === 'registered';
+        const referrerUid = shouldRewardReferrer ? String(refSnap.data().referrer_uid || '') : '';
+        const referrerRef = referrerUid ? doc(db, 'users', referrerUid) : null;
+        const referrerSnap = referrerRef ? await tx.get(referrerRef) : null;
 
         tx.update(userRef, {
           plan_id: planId,
@@ -1870,6 +2105,37 @@ export const api = {
           is_read: 0,
           created_at: serverTimestamp(),
         });
+
+        if (shouldRewardReferrer && referrerRef && referrerSnap && referrerSnap.exists() && referrerSnap.data().status === 'active') {
+          const rUser = referrerSnap.data();
+          tx.update(refDocRef, {
+            status: 'rewarded',
+            plan_id: planId,
+            rewarded_at: serverTimestamp(),
+          });
+          tx.update(referrerRef, {
+            earned_approved_total: Number(rUser.earned_approved_total || 0) + REFERRAL_BONUS_PKR,
+            withdrawable_balance: Number(rUser.withdrawable_balance || 0) + REFERRAL_BONUS_PKR,
+          });
+          tx.set(doc(collection(db, 'transactions')), {
+            user_id: referrerUid,
+            user_name: String(rUser.name),
+            user_unique_id: String(rUser.unique_id),
+            type: 'referral_bonus',
+            amount_pkr: REFERRAL_BONUS_PKR,
+            reference: `REF-${String(u.unique_id)}`,
+            description: `Rs. ${REFERRAL_BONUS_PKR} referral bonus from ${String(u.name)} (${String(u.unique_id)}) activating ${activatedName}`,
+            created_at: serverTimestamp(),
+          });
+          tx.set(doc(collection(db, 'notifications')), {
+            user_id: referrerUid,
+            type: 'referral_bonus',
+            title: 'Rs. 200 Referral Bonus Credited!',
+            message: `${String(u.name)} (${String(u.unique_id)}) activated ${activatedName} using your referral link. Rs. ${REFERRAL_BONUS_PKR} PKR has been added to your withdrawable balance.`,
+            is_read: 0,
+            created_at: serverTimestamp(),
+          });
+        }
       });
       return { ok: true, message: `${activatedName} activated for member.` };
     } catch (err) {

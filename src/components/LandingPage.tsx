@@ -8,7 +8,10 @@ interface LandingPageProps {
   plans: MembershipPlan[];
   publicTasks: MarketplaceTask[];
   paymentMethods: PaymentMethodSetting[];
-  onNavigateAuth: (tab: 'login' | 'signup' | 'reset' | 'admin', nextMemberTab?: 'overview' | 'tasks' | 'plans' | 'deposits' | 'withdrawals' | 'profile') => void;
+  onNavigateAuth: (
+    tab: 'login' | 'signup' | 'reset' | 'admin',
+    nextMemberTab?: 'overview' | 'tasks' | 'plans' | 'deposits' | 'withdrawals' | 'referrals' | 'profile'
+  ) => void;
 }
 
 const CATEGORIES = [
@@ -190,8 +193,8 @@ export function LandingPage({ plans, publicTasks, paymentMethods, onNavigateAuth
               desc: 'Pick short 1-minute tasks like quick checks, short typing, or formatting and submit your answer.',
             },
             {
-              step: '04. Withdraw Earnings',
-              desc: 'Once approved by reviewers, withdraw verified task rewards via EasyPaisa or JazzCash.',
+              step: '04. Withdraw & Refer (Rs. 200)',
+              desc: 'Withdraw approved rewards via EasyPaisa/JazzCash and earn Rs. 200 PKR for every invited friend who activates a plan.',
             },
           ].map((item) => (
             <div key={item.step} className="rounded-xl border border-slate-200 bg-white p-5">
